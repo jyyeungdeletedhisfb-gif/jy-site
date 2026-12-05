@@ -239,21 +239,32 @@
     el.style.transition = "";
   }
 
+  // Jy 2026-12-05 (CoverFlow mock): peeks no longer lockstep with the middle plate.
+  // Only the peek the plate is moving toward gets a slight make-room shift (same
+  // direction as the plate, away from centre). 12% of plate travel — at 390 / 25%
+  // drag: plate ≈70px, that peek ≈8px (was 70px on both peeks before).
+  const PEEK_ROOM_FRAC = 0.12;
+  function applyPeekX(el, px, withTransition) {
+    if (!el) return;
+    el.style.transition = withTransition ? "transform 0.4s var(--ease)" : "none";
+    el.style.setProperty("--peek-x", (px || 0) + "px");
+  }
+  function setPeekMakeRoom(p, withTransition) {
+    p = Math.max(-1, Math.min(1, p || 0));
+    const w = (plate && plate.offsetWidth) || 300;
+    const room = p * w * PEEK_ROOM_FRAC;
+    // p < 0 → plate left → left peek makes room; p > 0 → right peek.
+    applyPeekX(peekLeft, p < 0 ? room : 0, withTransition);
+    applyPeekX(peekRight, p > 0 ? room : 0, withTransition);
+  }
+  // Kept name for any leftover call sites; forwards to make-room using px/width as p.
   function setPeekShift(px, withTransition) {
-    const val = (px || 0) + "px";
-    [peekLeft, peekRight].forEach((el) => {
-      if (!el) return;
-      if (withTransition) {
-        el.style.transition = "transform 0.4s var(--ease)";
-      } else {
-        el.style.transition = "none";
-      }
-      el.style.setProperty("--peek-x", val);
-    });
+    const w = (plate && plate.offsetWidth) || 300;
+    setPeekMakeRoom(w ? (px || 0) / w : 0, withTransition);
   }
 
   function clearPeekShift(withTransition) {
-    setPeekShift(0, withTransition);
+    setPeekMakeRoom(0, withTransition);
   }
 
   function titleMarkup(label, name) {
@@ -349,7 +360,7 @@
     plate.style.transform = `translateX(${dist * 18}%)${coverflowTurn(dist * 0.18)}`;
     plate.style.opacity = "0";
     plate.style.filter = "blur(2px)";
-    setPeekShift(exitPx, true);
+    setPeekMakeRoom(dist * 0.18, true);
     setTimeout(() => {
       i = next;
       renderPlate(true);
@@ -357,7 +368,7 @@
       plate.style.transform = `translateX(${-dist * 18}%)${coverflowTurn(-dist * 0.18)}`;
       plate.style.opacity = "0";
       plate.style.filter = "blur(2px)";
-      setPeekShift(-exitPx, false);
+      setPeekMakeRoom(-dist * 0.18, false);
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           plate.style.transition =
@@ -680,11 +691,10 @@
     function applyPlateDrag(dx) {
       const w = plate.offsetWidth || 300;
       const p = Math.max(-1, Math.min(1, dx / w));
-      const shiftPx = p * w;
       plate.style.transform = `translateX(${p * 100}%)${coverflowTurn(p)}`;
       plate.style.opacity = String(1 - Math.abs(p) * 0.35);
       plate.style.filter = `blur(${Math.abs(p) * 3}px)`;
-      setPeekShift(shiftPx, false);
+      setPeekMakeRoom(p, false);
       titleBtn.style.transition = "none";
       titleBtn.style.transform = `translateX(${p * 40}%)`;
       const ap = Math.abs(p);

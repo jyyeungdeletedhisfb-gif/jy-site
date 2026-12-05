@@ -1,0 +1,8 @@
+/* CoverFlow mock only — do not edit live css/dysphoria.css.
+   Jy 2026-12-05: side peeks upright (drop ±3deg), keep back scale. */
+.peek.left {
+  transform: translateY(-50%) translateX(var(--peek-x)) scale(0.88);
+}
+.peek.right {
+  transform: translateY(-50%) translateX(var(--peek-x)) scale(0.88);
+}
