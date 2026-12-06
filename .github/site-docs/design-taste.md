@@ -57,9 +57,18 @@ Living handbook of brand, UX, visual, chrome, and process preferences for Dex, R
 
 ## Page-to-page transitions (brand text-shuffle)
 
-Implementation: `js/chrome.js` (`markShuffle` / `takeShuffle` / `scrambleBrand` / `playEnterDysphoria` / `playExitArrival`). Flag key: `sessionStorage` `jy-brand-shuffle`.
+Implementation: `js/chrome.js` (`markShuffle` / `takeShuffle` / `scrambleBrand` / `playEnterDysphoria` / `playEnterEhw` / `playExitArrival`). Flag key: `sessionStorage` `jy-brand-shuffle`.
 
 Jy emphasis: get enter/exit faces right. Wrong face for even one frame is a blocker.
+
+### Project enter load-transition (standard — Jy 2026-12-06)
+
+Entering a project / era site works like live Dysphoria: **the site top bar stays visible through the load gate**, and the **Jy Yeüng logo plays the letter-scramble / decode in the destination-era face**. This is the standard for **all future project sites**.
+
+- **EHW:** gate `z-index: 300` (covers Win2000 taskbar at 260); `.topbar` rises to **350** while `:has(.load-gate:not(.is-done))` so scramble shows on Druk; after `.is-done`, topbar returns to 200 (or 350 while `html.nav-open`). Do **not** drop the gate to 200 — the taskbar would poke through.
+- **Dysphoria:** gate and topbar both at 200; topbar later in the DOM stays visible (live behaviour — leave alone unless a shared chrome bug requires a safe shared fix).
+- Reduced motion: skip glyphs, still settle the destination face. Hard refresh: no scramble.
+- Details / timings: [`motion-and-interaction.md`](./motion-and-interaction.md).
 
 
 ### Footer credit + Privacy color (locked)
@@ -70,15 +79,16 @@ Jy emphasis: get enter/exit faces right. Wrong face for even one frame is a bloc
 - **Footer IG/email icons:** always-on circle border (`1px solid #555` idle in chrome). Era/About may retint (EHW teal `rgba(53,99,101,0.45)`; About I/He keep their overrides). Hover may fill/brighten; do not return to transparent idle.
 - **EHW title hotspot (equal-bracket-pad):** corner brackets around EVERYTHING he WANTED keep **equal inset** on all 4 sides (no fat bottom). Must stay clear of image 03. Standing Steve space gate @390/412/1280.
 - **EHW interact cue:** the 8 November 2026 (HKT) mirror Win2000 checkpoint supersedes the old pill/character-slide mock: steady rectangular retro cue, phone header→stage gap / desktop beside stage. Primary remains held until Jy Final; no new animation is approved.
-- **Era / project load gates:** every era landing (Dysphoria, EHW, future) opens with a first-open load gate (mark + label + spinner). Copy Dysphoria timings; recolor to the era. See [`motion-and-interaction.md`](./motion-and-interaction.md).
+- **Era / project load gates:** every era landing (Dysphoria, EHW, future) opens with a first-open load gate (mark + label + spinner). Copy Dysphoria timings; recolor to the era. **Load-transition standard (Jy 2026-12-06):** top bar stays visible through the gate; brand scramble plays in the destination-era face. See [`motion-and-interaction.md`](./motion-and-interaction.md).
 
 
 ### When shuffle runs
 
-1. Shuffle **ONLY** on real **font-change** navigation: **Geist chrome ↔ Dysphoria Clarendon**.
+1. Shuffle **ONLY** on real **font-change** navigation: **Geist chrome ↔ era face** (Dysphoria Clarendon, EHW Druk, future eras).
 2. **Not** on refresh / same-URL reload (`navigationType() === "reload"` clears the flag and settles label).
 3. **Not** between two Geist pages (About ↔ Work ↔ Contact ↔ Privacy ↔ home) — no scramble.
-4. Refresh while already on Dysphoria: **no shuffle**.
+4. Refresh while already on an era page: **no shuffle**.
+5. Era → era (different faces) marks `enter` for the destination face.
 
 ### Enter Dysphoria (from About / Work / home / etc.)
 
@@ -96,9 +106,18 @@ Jy emphasis: get enter/exit faces right. Wrong face for even one frame is a bloc
 4. **Never flash Clarendon** on exit — no title-case → ALL CAPS intermediate frame.
 5. `pageshow` with `persisted` (bfcache Back) re-checks the exit flag.
 
+### Enter EHW (from About / Work / home / etc.)
+
+1. On click of a same-origin link into `/ehw`: Geist page calls `markShuffle("enter")`.
+2. On EHW load, if flag is `"enter"` → `playEnterEhw` with **`fromFace: "druk"`**.
+3. First scramble glyphs are seeded **synchronously before paint** so the first frame is already mid-scramble on Druk.
+4. Glyphs decode to ALL CAPS **“JY YEÜNG”**.
+5. **Never flash Geist** on enter. Page CSS keeps Druk after settle.
+6. **Load-transition:** top bar stays above the yellow load gate while the gate is up so the scramble is visible (see Project enter load-transition).
+
 ### Future eras rule
 
-Every era brand **face change** must set `fromFace` to the **DESTINATION** face for the whole scramble; never paint the previous face for a frame. Seed glyphs before paint. Add this to Steve QA for each new era font.
+Every era brand **face change** must set `fromFace` to the **DESTINATION** face for the whole scramble; never paint the previous face for a frame. Seed glyphs before paint. Add this to Steve QA for each new era font. Entering any future project site must also keep the **top bar visible through the load gate** with destination-era scramble (load-transition standard).
 
 ### Taste URL preference
 
@@ -237,8 +256,9 @@ Motion timings / implementation notes: [`motion-and-interaction.md`](./motion-an
 Phone / iPad smoke — blocker-only:
 
 - **About He ↔ I:** Toggle voice; crop / `object-position` must never flash the outgoing voice’s framing (no ~1ms jump). Dual-layer opacity only; each img keeps its own crop (I `center 60%`, He `center 12%` + soft crown on the He layer). I crop tightened in v10 (was `center 48%`) — less crown air, face fills more; still horizontally centered. He crop / soft-crown unchanged.
-- **Dysphoria enter:** Enter Dysphoria from Geist chrome — brand scramble starts on Clarendon (`fromFace: "clarendon"`). **No Geist flash** on enter. Exit to Geist pages stays Geist-only (`fromFace: "geist"`). Refresh while on Dysphoria = no shuffle (keep).
-- **Era brand shuffle (future eras):** Enter/exit must never flash the previous face. `fromFace` = destination face for the whole scramble; seed first scramble glyphs before paint. Gate for every new era font.
+- **Dysphoria enter:** Enter Dysphoria from Geist chrome — brand scramble starts on Clarendon (`fromFace: "clarendon"`). **No Geist flash** on enter. Exit to Geist pages stays Geist-only (`fromFace: "geist"`). Refresh while on Dysphoria = no shuffle (keep). Top bar stays visible through the Dysphoria load gate.
+- **EHW enter (load-transition):** Enter EHW from Geist chrome — top bar stays visible through the yellow load gate; brand scramble starts on Druk (`fromFace: "druk"`). **No Geist flash**. Hard refresh of `/ehw/` = no scramble. After gate lifts: header/footer/taskbar clearance unchanged; open hamburger still covers the Win2000 taskbar.
+- **Era brand shuffle (future eras):** Enter/exit must never flash the previous face. `fromFace` = destination face for the whole scramble; seed first scramble glyphs before paint. Gate for every new era font. Every future project site: top bar through load gate + destination-era scramble.
 - **Hamburger drawer:** Labels ALL CAPS; tracking matches hero “JY YEÜNG” Geist Black 900 Snug (`letter-spacing: 0`). Current page shows a small filled circle **left** of the label (`aria-current="page"`).
 - **iPad landscape About = sharp column cut + 50/50:** No L→R dissolve. Grid `1fr 1fr` / true 50% columns; image `object-fit: cover` (never fill-stretch) inside the 50% column. Portrait top veil stays (landscape veil off). Sticky hero, page scroll, full-width footer. Text column: top pad above “JY YEÜNG” matches bottom pad below Instagram/Contact (~80px).
 - **Portrait About — no hero leak between sheet and footer:** Once scrolled past, sheet fully covers hero (deeper overlap, fade→0, `.is-parked` hides blur bleed). Opaque ground through close → footer; no dark blurry strip between Instagram/Contact and BACK HOME. Portrait top veil stays.

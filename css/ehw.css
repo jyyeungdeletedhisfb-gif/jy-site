@@ -60,12 +60,16 @@ body.ehw-page .topbar {
   color: var(--ehw-teal);
 }
 
-/* Jy 2026-12-06: hamburger / system menu covers Win2000 taskbar while open.
-   .topbar is a stacking context (z-index:200 + backdrop-filter), so the drawer
-   (z 310 inside it) otherwise paints under #taskbar (z 260). Raise the topbar
-   only while html.nav-open; closed browsing keeps header/taskbar clearance. */
+/* Jy 2026-12-06 load-transition + hamburger stacking:
+   .topbar is a stacking context (z-index:200 + backdrop-filter). Raise it above
+   the yellow load gate (300) while the gate is visible so enter scramble shows
+   (Dysphoria-style top bar through load). Keep the gate at 300 — do NOT drop it
+   to 200 — so the Win2000 taskbar (260) stays covered during preload. Same raise
+   while html.nav-open so the system menu covers the taskbar. After .is-done /
+   gate removal (and with menu closed), topbar returns to 200; clearance holds. */
+body.ehw-page:has(.load-gate:not(.is-done)) .topbar,
 html.nav-open body.ehw-page .topbar {
-  z-index: 350; /* above #taskbar 260; below #pwr-dlg 400 */
+  z-index: 350; /* above .load-gate 300 / #taskbar 260; below #pwr-dlg 400 */
 }
 
 body.ehw-page .topbar .brand,
@@ -501,11 +505,13 @@ body.ehw-page .footer-links a[aria-current="page"] {
   color: var(--ehw-ink);
 }
 
-/* ===== FIRST-OPEN LOAD GATE (Dysphoria pattern → EHW yellow/teal) ===== */
+/* ===== FIRST-OPEN LOAD GATE (Dysphoria pattern → EHW yellow/teal) =====
+   Gate stays z-index 300 (covers #taskbar 260). Topbar rises above the gate
+   while :has(.load-gate:not(.is-done)) — see stacking rule near .topbar. */
 body.ehw-page .load-gate {
   position: fixed;
   inset: 0;
-  z-index: 300; /* above era topbar (200); below modal backdrop (400) */
+  z-index: 300; /* above #taskbar 260; below raised topbar 350 / modal 400 */
   display: flex;
   align-items: center;
   justify-content: center;

@@ -137,16 +137,25 @@ Brand / layout locks (I/He crops, landscape 50/50, hero park) live in [`design-t
 | | |
 | --- | --- |
 | **Intent** | First-open preload of EHW cover (webp + jpg). Same pattern as Dysphoria; yellow field + teal spinner/label. |
-| **Timings** | Race preload vs **2200ms** timeout; min hold **320ms**; dismiss opacity **0.45s**; DOM remove by 700ms. Spinner `loadSpin` 0.85s linear. |
+| **Timings** | Race preload vs **2200ms** timeout; min hold **320ms** (phone tip hold **1200ms**); dismiss opacity **0.45s**; DOM remove by 700ms. Spinner `loadSpin` 0.85s linear. |
 | **Triggers** | On `ehw.js` boot (parallel with hotspot wiring). |
 | **Reduced motion** | Timeout 400ms, min hold 0, spinner off, faster dismiss (0.15s). |
-| **Label** | `everything he wanted` (lowercase, matches era casing). |
-| **Quirks** | Gate `z-index: 300` so it covers the fixed EHW topbar during preload. Custom EHW animation may replace this later (Jy). |
-| **Lessons** | — |
+| **Label** | `EVERYTHING HE WANTED` (uppercase, matches topbar project title). |
+| **Stacking (load-transition standard)** | Gate stays `z-index: 300` so it covers the Win2000 taskbar (`#taskbar` 260). While the gate is visible (`:has(.load-gate:not(.is-done))`), `.topbar` rises to **350** so the site top bar stays visible through the yellow gate and the enter brand scramble can play in view. After `.is-done` / gate removal, topbar returns to **200** (or **350** while `html.nav-open`). **Do not** drop the gate to 200 to copy Dysphoria — the taskbar would poke through. |
+| **Quirks** | Enter scramble already lives in `chrome.js` `playEnterEhw` (`fromFace: "druk"`); the gate used to hide it. Hard refresh does not scramble. |
+| **Lessons** | Jy 2026-12-06: entering a project site must feel like live Dysphoria — top bar through the load gate + destination-era scramble. |
 
 ### Standing rule — era / project load gates
 
 **All future project/era pages get a first-open load gate** (mark + era label + spinner; Dysphoria timings unless an era needs a custom beat). Adapt colors to the era palette. Document each new gate here.
+
+### Standing rule — project enter load-transition (Jy 2026-12-06)
+
+**Entering a project / era site must keep the site top bar visible through the load gate, and the Jy Yeüng logo must play the letter-scramble / decode in the destination-era face** (EHW = Druk ALL CAPS; Dysphoria = Clarendon title case; future eras = that era’s face). This is the standard for every future project site — not an EHW one-off.
+
+- Gate covers page chrome that should stay hidden during preload (EHW: taskbar); top bar stays above the gate while the gate is up.
+- Scramble: `fromFace` = destination face; seed glyphs before paint; skip glyphs under `prefers-reduced-motion` but still settle the face; hard refresh never scrambles.
+- After the gate is gone: restore normal stacking (header / footer / taskbar clearance; open hamburger may still cover project chrome per era rules).
 
 ### Dysphoria — enter / exit gates + soundtrack
 
@@ -236,6 +245,10 @@ Refresh that file whenever plate input or gate scrub geometry changes in the sam
 ---
 
 ## Changelog
+
+### 1.5 — 2026-12-06
+- **Project enter load-transition standard (Jy):** top bar stays visible through the load gate; brand letter-scramble plays in the destination-era face. Locked for EHW + future project sites. EHW stacking: gate 300 (covers taskbar), topbar 350 while gate up.
+- EHW load-gate quirks updated (was incorrectly documenting gate covering the topbar).
 
 ### 1.4 — 2026-10-08
 - **Lesson (UI language):** whole-card plate flip — rim + faces share one `rotateY` node; no mid opacity snap; overflow-lock scrollable liner during flip. Locked in [`design-taste.md`](./design-taste.md) under Flip / 3D cards. Live `?v=ig-liner-v7` (`e0415d4` / `6ca2692`).
