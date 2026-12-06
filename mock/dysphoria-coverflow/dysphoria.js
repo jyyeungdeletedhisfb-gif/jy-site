@@ -227,6 +227,9 @@
       el.style.backgroundImage = "";
       el.style.width = el.style.height = "120px";
       el.style.setProperty("--peek-x", "0px");
+      el.style.setProperty("--peek-scale", String(COVERFLOW_NEIGHBOUR_SCALE));
+      el.style.setProperty("--peek-op", String(COVERFLOW_NEIGHBOUR_OPACITY));
+      el.style.setProperty("--peek-ry", "0deg");
       el.style.transition = "";
       return;
     }
@@ -239,35 +242,59 @@
     el.style.transition = "";
   }
 
-  // Jy 2026-12-06 (CoverFlow mock): carousel harmony — both upright peeks travel
-  // with the middle plate (same direction), without Motion UI shrink/fade and
-  // without the old rigid 1:1 lockstep feel. 0.85 of plate travel = slight parallax
-  // so the deck moves together. At 390 / 25% drag: plate ≈70px, each peek ≈60px
-  // (r2 make-room was ~8px on one peek only).
-  const PEEK_TRAVEL_FRAC = 0.85;
-  function applyPeekX(el, px, withTransition) {
-    if (!el) return;
-    el.style.transition = withTransition ? "transform 0.4s var(--ease)" : "none";
-    el.style.setProperty("--peek-x", (px || 0) + "px");
+  // Jy 2026-12-06 r4 (CoverFlow mock): Remy / Motion UI CoverFlow reference
+  // https://motion.dev/ui/components/coverflow — neighbourScale 0.82, neighbourOpacity
+  // 0.45, rotation 22°, perspective 1200 on peeks only (Flip keeps .plate-wrap 1000px).
+  // Drag progress p: active ≈ i - p. Left offset = -1 + p; right = 1 + p.
+  // Peeks project from offset (scale/opacity/rotateY + slide). At 390 / 25% drag:
+  // plate ≈70px + rotateY; peeks slide ≈ p * w * 0.62, scale/opacity interpolate.
+  const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
+  const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
+  const COVERFLOW_PEEK_TURN_DEG = 22;
+  // Neighbour pitch ≈ 62% of plate width (Motion-like first-neighbour spacing).
+  const COVERFLOW_PEEK_SPACING_FRAC = 0.62;
+  function preferCoverflowPeekTurn() {
+    return !preferReducedMotion();
   }
-  function setPeekHarmony(p, withTransition) {
+  function coverflowPeekFromOffset(offset) {
+    const a = Math.min(Math.abs(offset), 1);
+    const scale = 1 - a * (1 - COVERFLOW_NEIGHBOUR_SCALE);
+    const opacity = 1 - a * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
+    const ry = preferCoverflowPeekTurn()
+      ? -Math.max(-1, Math.min(1, offset)) * COVERFLOW_PEEK_TURN_DEG
+      : 0;
+    return { scale, opacity, ry };
+  }
+  function applyPeekCoverflow(el, px, scale, opacity, ry, withTransition) {
+    if (!el) return;
+    const t = withTransition
+      ? "transform 0.4s var(--ease), opacity 0.35s var(--ease)"
+      : "none";
+    el.style.transition = t;
+    el.style.setProperty("--peek-x", (px || 0) + "px");
+    el.style.setProperty("--peek-scale", String(scale));
+    el.style.setProperty("--peek-op", String(opacity));
+    el.style.setProperty("--peek-ry", ry.toFixed(2) + "deg");
+  }
+  function setPeekCoverflow(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
-    const px = p * w * PEEK_TRAVEL_FRAC;
-    applyPeekX(peekLeft, px, withTransition);
-    applyPeekX(peekRight, px, withTransition);
+    const spacing = w * COVERFLOW_PEEK_SPACING_FRAC;
+    // Both peeks share deck slide delta = p * spacing (CoverFlow offset math).
+    const slide = p * spacing;
+    const left = coverflowPeekFromOffset(-1 + p);
+    const right = coverflowPeekFromOffset(1 + p);
+    applyPeekCoverflow(peekLeft, slide, left.scale, left.opacity, left.ry, withTransition);
+    applyPeekCoverflow(peekRight, slide, right.scale, right.opacity, right.ry, withTransition);
   }
-  // Alias kept for older call-site name in this mock revision history.
-  function setPeekMakeRoom(p, withTransition) {
-    setPeekHarmony(p, withTransition);
-  }
+  function setPeekHarmony(p, withTransition) { setPeekCoverflow(p, withTransition); }
+  function setPeekMakeRoom(p, withTransition) { setPeekCoverflow(p, withTransition); }
   function setPeekShift(px, withTransition) {
     const w = (plate && plate.offsetWidth) || 300;
-    setPeekHarmony(w ? (px || 0) / w : 0, withTransition);
+    setPeekCoverflow(w ? (px || 0) / w : 0, withTransition);
   }
-
   function clearPeekShift(withTransition) {
-    setPeekHarmony(0, withTransition);
+    setPeekCoverflow(0, withTransition);
   }
 
   function titleMarkup(label, name) {
@@ -319,6 +346,7 @@
     if (!keepTitle) setTitle(0);
     setPeek(peekLeft, i > 0 ? sheets[i - 1] : null);
     setPeek(peekRight, i < sheets.length - 1 ? sheets[i + 1] : null);
+    setPeekCoverflow(0, false);
     tracklist.querySelectorAll("button").forEach((b) =>
       b.classList.toggle("active", +b.dataset.i === i)
     );
@@ -363,7 +391,7 @@
     plate.style.transform = `translateX(${dist * 18}%)${coverflowTurn(dist * 0.18)}`;
     plate.style.opacity = "0";
     plate.style.filter = "blur(2px)";
-    setPeekHarmony(dist * 0.18, true);
+    setPeekCoverflow(dist * 0.18, true);
     setTimeout(() => {
       i = next;
       renderPlate(true);
@@ -371,7 +399,7 @@
       plate.style.transform = `translateX(${-dist * 18}%)${coverflowTurn(-dist * 0.18)}`;
       plate.style.opacity = "0";
       plate.style.filter = "blur(2px)";
-      setPeekHarmony(-dist * 0.18, false);
+      setPeekCoverflow(-dist * 0.18, false);
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           plate.style.transition =
@@ -697,7 +725,7 @@
       plate.style.transform = `translateX(${p * 100}%)${coverflowTurn(p)}`;
       plate.style.opacity = String(1 - Math.abs(p) * 0.35);
       plate.style.filter = `blur(${Math.abs(p) * 3}px)`;
-      setPeekHarmony(p, false);
+      setPeekCoverflow(p, false);
       titleBtn.style.transition = "none";
       titleBtn.style.transform = `translateX(${p * 40}%)`;
       const ap = Math.abs(p);
