@@ -175,7 +175,11 @@
   }
   function plateBox(ar) {
     const maxH = Math.min(window.innerHeight * 0.65, 720);
-    const maxW = Math.min(window.innerWidth * 0.72, 560);
+    // r6 (Remy): phone 0.72 left ~14% black gutters (old small-peek leftover).
+    // Raise phone cap only; desktop stays 0.72 (560px hard cap usually binds first).
+    const phone = window.matchMedia("(max-width: 800px)").matches;
+    const widthFrac = phone ? 0.88 : 0.72;
+    const maxW = Math.min(window.innerWidth * widthFrac, 560);
     let h = maxH, w = h * ar;
     if (w > maxW) { w = maxW; h = w / ar; }
     return { w, h };
@@ -245,43 +249,65 @@
     el.style.transition = "";
   }
 
-  // Jy 2026-12-06 r5 (CoverFlow mock): growing / continuous handoff
-  // https://motion.dev/ui/components/coverflow — neighbourScale 0.82, neighbourOpacity
-  // 0.45, rotation 22°, perspective 1200 on peeks; Flip keeps .plate-wrap 1000px.
-  // During drag, centre + peeks share one CoverFlow projection from progress p
-  // (active ≈ i − p). Incoming peek grows toward full centre; outgoing centre
-  // recedes toward neighbour. Settle eases those same cards into slots — no
-  // fade-and-swap of a still-small peek. Official demo has more cards; we stay at 3.
+  // Jy 2026-12-06 r6 (CoverFlow mock): mid-drag pitch + phone plate fill
+  // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
+  // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
+  // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
+  // with a clear gap; keep the nearer card more opaque / higher z so leftover
+  // overlap occludes instead of double-exposing. Far peek fades harder so it
+  // does not blend through. Phone plate widthFrac 0.88 (was 0.72).
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
   const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
   const COVERFLOW_PEEK_TURN_DEG = 22;
-  // Neighbour pitch ≈ 62% of plate width (Motion-like first-neighbour spacing).
-  const COVERFLOW_PEEK_SPACING_FRAC = 0.62;
-  // Remy: ~25% already committed in r4; raise so mid-hold can show two similar cards.
+  // Rest neighbour pitch (unchanged from r5 / Motion-like first-neighbour tuck).
+  const COVERFLOW_REST_SPACING_FRAC = 0.62;
+  // Mid-drag pitch ≈ one plate width — Motion mid-hold clear gap between the two.
+  const COVERFLOW_DRAG_SPACING_FRAC = 1.0;
+  // Alias kept for any leftover readers; rest value.
+  const COVERFLOW_PEEK_SPACING_FRAC = COVERFLOW_REST_SPACING_FRAC;
   const COVERFLOW_COMMIT_FRAC = 0.38;
-  // Light flick inertia (px/ms) — only to match reference settle, not a new language.
   const COVERFLOW_FLICK_V = 0.55;
   let coverflowP = 0;
   let coverflowRaf = 0;
   function preferCoverflowPeekTurn() {
     return !preferReducedMotion();
   }
+  /** Rest 0.62 → drag 1.0 by |p|=0.5 so mid-hold already has a full-card gap. */
+  function coverflowSpacingFrac(p) {
+    const a = Math.min(Math.abs(p || 0), 1);
+    const t = a >= 0.5 ? 1 : a / 0.5;
+    const s = t * t * (3 - 2 * t);
+    return (
+      COVERFLOW_REST_SPACING_FRAC +
+      (COVERFLOW_DRAG_SPACING_FRAC - COVERFLOW_REST_SPACING_FRAC) * s
+    );
+  }
   function coverflowPeekFromOffset(offset) {
     const a = Math.min(Math.abs(offset), 1);
     const scale = 1 - a * (1 - COVERFLOW_NEIGHBOUR_SCALE);
-    const opacity = 1 - a * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
+    let opacity = 1 - a * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
+    // Third / far peek: fade past the neighbour floor so it does not blend through.
+    const aa = Math.abs(offset);
+    if (aa > 1) {
+      opacity *= Math.max(0.1, 1 - (aa - 1) * 0.9);
+    }
     const ry = preferCoverflowPeekTurn()
       ? -Math.max(-1, Math.min(1, offset)) * COVERFLOW_PEEK_TURN_DEG
       : 0;
     return { scale, opacity, ry };
+  }
+  /** Centre plate holds opacity longer so mid-hold leftover overlap occludes. */
+  function coverflowCentreOpacity(p) {
+    const a = Math.min(Math.abs(p || 0), 1);
+    return 1 - Math.pow(a, 1.75) * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
   }
   function coverflowXFromOffset(offset, spacing) {
     const a = Math.abs(offset);
     const d = a <= 1 ? a * spacing : spacing + (a - 1) * spacing * 0.42;
     return (offset < 0 ? -1 : offset > 0 ? 1 : 0) * d;
   }
-  function coverflowZ(offset) {
-    return Math.round(20 - Math.min(Math.abs(offset), 2) * 10);
+  function coverflowZ(offset, boost) {
+    return Math.round(20 - Math.min(Math.abs(offset), 2) * 10) + (boost || 0);
   }
   function plateWrapEl() {
     return plate && plate.closest ? plate.closest(".plate-wrap") : null;
@@ -301,11 +327,18 @@
   function setPeekCoverflow(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
-    const spacing = w * COVERFLOW_PEEK_SPACING_FRAC;
+    const spacing = w * coverflowSpacingFrac(p);
     const leftOff = -1 + p;
     const rightOff = 1 + p;
     const left = coverflowPeekFromOffset(leftOff);
     const right = coverflowPeekFromOffset(rightOff);
+    // Occlusion: nearer card wins; on a mid-hold tie, outgoing centre (plate) wins
+    // until past halfway, then incoming peek takes the boost.
+    const ap = Math.abs(p);
+    const leftBoost =
+      Math.abs(leftOff) + 1e-6 < ap ? 3 : Math.abs(leftOff) <= ap + 1e-6 && p > 0.5 ? 3 : 0;
+    const rightBoost =
+      Math.abs(rightOff) + 1e-6 < ap ? 3 : Math.abs(rightOff) <= ap + 1e-6 && p < -0.5 ? 3 : 0;
     applyPeekCoverflow(
       peekLeft,
       coverflowXFromOffset(leftOff, spacing),
@@ -313,7 +346,7 @@
       left.opacity,
       left.ry,
       withTransition,
-      coverflowZ(leftOff)
+      coverflowZ(leftOff, leftBoost)
     );
     applyPeekCoverflow(
       peekRight,
@@ -322,7 +355,7 @@
       right.opacity,
       right.ry,
       withTransition,
-      coverflowZ(rightOff)
+      coverflowZ(rightOff, rightBoost)
     );
   }
   /** Project centre plate + peeks from CoverFlow progress p (finger-tracked). */
@@ -330,7 +363,7 @@
     p = Math.max(-1, Math.min(1, p || 0));
     coverflowP = p;
     const w = (plate && plate.offsetWidth) || 300;
-    const spacing = w * COVERFLOW_PEEK_SPACING_FRAC;
+    const spacing = w * coverflowSpacingFrac(p);
     const centre = coverflowPeekFromOffset(p);
     const x = coverflowXFromOffset(p, spacing);
     const t = withTransition
@@ -339,14 +372,16 @@
     plate.style.transition = t;
     const turn = preferReducedMotion() ? "" : ` rotateY(${centre.ry.toFixed(2)}deg)`;
     plate.style.transform = `translateX(${x.toFixed(2)}px)${turn} scale(${centre.scale})`;
-    plate.style.opacity = String(centre.opacity);
-    // Soft mid-move blur (Remy: barely-there; keep unless it fights handoff).
+    // Hold centre opacity above the linear peek curve so leftover overlap occludes.
+    plate.style.opacity = String(coverflowCentreOpacity(p));
     const blur = preferReducedMotion() ? 0 : Math.abs(p) * 2.2;
     plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
     const wrap = plateWrapEl();
-    if (wrap) wrap.style.zIndex = String(coverflowZ(p));
+    const plateBoost = Math.abs(p) <= 0.5 ? 3 : 0;
+    if (wrap) wrap.style.zIndex = String(coverflowZ(p, plateBoost));
     setPeekCoverflow(p, withTransition);
   }
+
   function setPeekHarmony(p, withTransition) { setPeekCoverflow(p, withTransition); }
   function setPeekMakeRoom(p, withTransition) { setPeekCoverflow(p, withTransition); }
   function setPeekShift(px, withTransition) {

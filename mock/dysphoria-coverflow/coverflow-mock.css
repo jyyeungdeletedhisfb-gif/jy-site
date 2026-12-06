@@ -1,13 +1,11 @@
-/* CoverFlow mock r5 only — do not edit live css/dysphoria.css.
-   Remy / Motion UI CoverFlow growing handoff: neighbour scale 0.82, opacity 0.45,
-   rotateY ±22. Peeks are plate-sized (JS) and centered so absolute CoverFlow x works;
-   scale 0.82→1 grows the incoming peek into the centre plate. perspective(1200px) on
-   the peek transform only — Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r6 only — do not edit live css/dysphoria.css.
+   r5 growing handoff kept. r6: mid-drag pitch ~1.0× plate (JS) + phone plate fill.
+   Peeks plate-sized and centered; perspective(1200px) on peek transform only —
+   Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
   will-change: transform, opacity;
-  /* Absolute CoverFlow coords from stage centre (overrides left/right: 2%). */
   left: 50% !important;
   right: auto !important;
   transform-origin: center center;
@@ -27,4 +25,18 @@
 .plate {
   transform-origin: center center;
   will-change: transform, opacity;
+}
+
+/* Phone: ease 16px sheet pad + frame clip so wider plate peeks still read. */
+@media (max-width: 800px) {
+  .sheets {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .frame-wrap {
+    overflow: visible;
+  }
+  .plate-stage {
+    overflow: visible;
+  }
 }
