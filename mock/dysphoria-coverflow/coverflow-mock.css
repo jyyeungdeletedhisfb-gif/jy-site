@@ -1,5 +1,6 @@
 /* CoverFlow mock only — do not edit live css/dysphoria.css.
-   Jy 2026-12-05: side peeks upright (drop ±3deg), keep back scale. */
+   Jy: side peeks upright (drop ±3deg), keep static back scale(0.88).
+   No shrink/fade on peeks during swipe — travel is JS-driven via --peek-x. */
 .peek.left {
   transform: translateY(-50%) translateX(var(--peek-x)) scale(0.88);
 }

@@ -239,32 +239,35 @@
     el.style.transition = "";
   }
 
-  // Jy 2026-12-05 (CoverFlow mock): peeks no longer lockstep with the middle plate.
-  // Only the peek the plate is moving toward gets a slight make-room shift (same
-  // direction as the plate, away from centre). 12% of plate travel — at 390 / 25%
-  // drag: plate ≈70px, that peek ≈8px (was 70px on both peeks before).
-  const PEEK_ROOM_FRAC = 0.12;
+  // Jy 2026-12-06 (CoverFlow mock): carousel harmony — both upright peeks travel
+  // with the middle plate (same direction), without Motion UI shrink/fade and
+  // without the old rigid 1:1 lockstep feel. 0.85 of plate travel = slight parallax
+  // so the deck moves together. At 390 / 25% drag: plate ≈70px, each peek ≈60px
+  // (r2 make-room was ~8px on one peek only).
+  const PEEK_TRAVEL_FRAC = 0.85;
   function applyPeekX(el, px, withTransition) {
     if (!el) return;
     el.style.transition = withTransition ? "transform 0.4s var(--ease)" : "none";
     el.style.setProperty("--peek-x", (px || 0) + "px");
   }
-  function setPeekMakeRoom(p, withTransition) {
+  function setPeekHarmony(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
-    const room = p * w * PEEK_ROOM_FRAC;
-    // p < 0 → plate left → left peek makes room; p > 0 → right peek.
-    applyPeekX(peekLeft, p < 0 ? room : 0, withTransition);
-    applyPeekX(peekRight, p > 0 ? room : 0, withTransition);
+    const px = p * w * PEEK_TRAVEL_FRAC;
+    applyPeekX(peekLeft, px, withTransition);
+    applyPeekX(peekRight, px, withTransition);
   }
-  // Kept name for any leftover call sites; forwards to make-room using px/width as p.
+  // Alias kept for older call-site name in this mock revision history.
+  function setPeekMakeRoom(p, withTransition) {
+    setPeekHarmony(p, withTransition);
+  }
   function setPeekShift(px, withTransition) {
     const w = (plate && plate.offsetWidth) || 300;
-    setPeekMakeRoom(w ? (px || 0) / w : 0, withTransition);
+    setPeekHarmony(w ? (px || 0) / w : 0, withTransition);
   }
 
   function clearPeekShift(withTransition) {
-    setPeekMakeRoom(0, withTransition);
+    setPeekHarmony(0, withTransition);
   }
 
   function titleMarkup(label, name) {
@@ -360,7 +363,7 @@
     plate.style.transform = `translateX(${dist * 18}%)${coverflowTurn(dist * 0.18)}`;
     plate.style.opacity = "0";
     plate.style.filter = "blur(2px)";
-    setPeekMakeRoom(dist * 0.18, true);
+    setPeekHarmony(dist * 0.18, true);
     setTimeout(() => {
       i = next;
       renderPlate(true);
@@ -368,7 +371,7 @@
       plate.style.transform = `translateX(${-dist * 18}%)${coverflowTurn(-dist * 0.18)}`;
       plate.style.opacity = "0";
       plate.style.filter = "blur(2px)";
-      setPeekMakeRoom(-dist * 0.18, false);
+      setPeekHarmony(-dist * 0.18, false);
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           plate.style.transition =
@@ -694,7 +697,7 @@
       plate.style.transform = `translateX(${p * 100}%)${coverflowTurn(p)}`;
       plate.style.opacity = String(1 - Math.abs(p) * 0.35);
       plate.style.filter = `blur(${Math.abs(p) * 3}px)`;
-      setPeekMakeRoom(p, false);
+      setPeekHarmony(p, false);
       titleBtn.style.transition = "none";
       titleBtn.style.transform = `translateX(${p * 40}%)`;
       const ap = Math.abs(p);
