@@ -1,7 +1,7 @@
-/* CoverFlow mock r6.1 only — do not edit live css/dysphoria.css.
-   r6 mid-drag pitch + phone fill kept. r6.1: stop phone rescale / aspect drift
-   (layout viewport lock lives in JS). Peeks plate-sized and centered; perspective
-   1200 on peek transform only — Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r6.2 only — do not edit live css/dysphoria.css.
+   r6 mid-drag pitch + r6.1 layout lock kept. r6.2: phone widthFrac 0.72 (match live)
+   and shared stage AR 0.75 (The Host) so carousel AR does not bounce. Peeks centered;
+   perspective 1200 on peek transform — Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
@@ -11,6 +11,7 @@
   transform-origin: center center;
   background-size: cover;
   background-position: center;
+  box-sizing: border-box;
 }
 .peek:hover {
   opacity: var(--peek-op, 0.45);
@@ -27,12 +28,14 @@
 .plate {
   transform-origin: center center;
   will-change: transform, opacity;
-  /* Pair with inline width/height from plateBox — resists independent axis retune. */
   box-sizing: border-box;
 }
+.plate .shot {
+  background-size: cover;
+  background-position: center;
+}
 
-/* Phone: slightly tighter sheet pad than live 16px. Keep overflow hidden so
-   CoverFlow peeks do not expand scrollWidth (r6 overflow:visible caused jumps). */
+/* Phone: slightly tighter sheet pad than live 16px; keep overflow hidden. */
 @media (max-width: 800px) {
   .sheets {
     padding-left: 8px;
