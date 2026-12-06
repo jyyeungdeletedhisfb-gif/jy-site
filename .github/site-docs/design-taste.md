@@ -30,6 +30,7 @@ Living handbook of brand, UX, visual, chrome, and process preferences for Dex, R
   - Hamburger drawer labels
 - **Hamburger current-page:** small filled circle **to the LEFT** of the active drawer label (`a[aria-current="page"]::before`). ALL CAPS + Geist tracking unchanged; don’t break item fade-in / spacing.
 - **Homepage:** no title bar — float hamburger only.
+- **EHW system menu vs window bar:** while the hamburger is open on EHW, the system menu layer covers the Win2000 taskbar (and the rest of the project page). See UX / interaction.
 - Helvetica (or quiet system sans) for non-brand UI chrome; keep Geist reserved for the brand mark.
 
 ### Dysphoria era brand (exception)
@@ -169,6 +170,7 @@ Matches Work page order:
 - Soft **float-up entrances** for intro + section headings (respect `prefers-reduced-motion`).
 - **QA order:** Android Chrome (primary) → iPad Chrome → MacBook Chrome.
 - Plates need **two-direction nested scroll** — don’t force the user to step outside the stage to scroll the page.
+- **Hamburger / system menu over project chrome (EHW):** on project pages with a window bar (EHW desktop ≥801px), the hamburger / system menu layer stacks **above** the project chrome — including the Win2000 taskbar — for as long as the menu is open. Closed menu leaves header / footer / taskbar clearance unchanged (nothing sits on those chrome elements during normal browsing).
 
 ### Flip / 3D cards (lesson locked — ig-liner-v7)
 
@@ -299,6 +301,7 @@ Steve gate: measure Home/Work/About I + He/Dysphoria/Privacy/EHW at 390 and 412,
 **No element may ever sit on top of the site header or footer, on any page or width (balloons, popups, cues, windows included). Permanent QA gate (Jy, 2026-11-09).**
 
 - On EHW desktop (≥801px) the Win2000 taskbar is the footer: windows and the Tip balloon must end above it; windows also start below the 52px header.
+- **Exception — hamburger open:** the site hamburger / system menu is allowed (required) to cover the EHW taskbar while `html.nav-open`. This does not authorize other UI to sit on the taskbar when the menu is closed.
 - EHW Tip balloon (r4): in normal flow directly below image (03), stem up at (03), above the footer/taskbar; it never moves over the header, footer or taskbar at 320–1440.
 - QA: assert at 390, 412, 1280 (and the 320–1440 sweep where relevant) that no rect of a balloon, cue, popup or window intersects the header or footer/taskbar rect.
 

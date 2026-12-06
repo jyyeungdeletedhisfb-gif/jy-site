@@ -60,6 +60,14 @@ body.ehw-page .topbar {
   color: var(--ehw-teal);
 }
 
+/* Jy 2026-12-06: hamburger / system menu covers Win2000 taskbar while open.
+   .topbar is a stacking context (z-index:200 + backdrop-filter), so the drawer
+   (z 310 inside it) otherwise paints under #taskbar (z 260). Raise the topbar
+   only while html.nav-open; closed browsing keeps header/taskbar clearance. */
+html.nav-open body.ehw-page .topbar {
+  z-index: 350; /* above #taskbar 260; below #pwr-dlg 400 */
+}
+
 body.ehw-page .topbar .brand,
 body.ehw-page .topbar .brand.site-name {
   justify-self: start;
