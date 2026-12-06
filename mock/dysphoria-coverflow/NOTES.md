@@ -1,16 +1,14 @@
 # Dysphoria CoverFlow preview (noindex mock)
 
-Mirror-only taste preview for Jy — **r4 Remy / Motion UI CoverFlow** (2026-12-06).
+Mirror-only taste preview for Jy — **r5 growing / continuous handoff** (2026-12-06).
 
 Reference: https://motion.dev/ui/components/coverflow
 
 - Path: `/mock/dysphoria-coverflow/`
-- Middle plate: CoverFlow `rotateY` during swipe (`COVERFLOW_TURN_DEG = 22`) + existing blur/opacity. Flip / `.plate-wrap` perspective **1000px** unchanged.
-- Peeks (r4): Motion UI neighbour projection from drag progress `p` (left offset `-1+p`, right `1+p`):
-  - `neighbourScale` **0.82**, `neighbourOpacity` **0.45**, `rotateY` ±**22°** (clamped)
-  - slide delta `p * plateWidth * 0.62` (Motion-like neighbour spacing)
-  - peek-local `perspective(1200px)` in mock CSS only
-- At 390 / 25% drag: plate ≈70px + ±5.5°; each peek slides ≈43.5px with interpolated scale/opacity/turn.
-- Live `/dysphoria/` and shared `css/` / `js/` untouched.
-- Primary / thisisjyyeung.com untouched.
+- Jy approved growing handoff (widget t243s1148): during drag the outgoing centre plate recedes (scale/fade/turn toward neighbour) while the incoming peek grows toward full centre size; mid-hold looks like two similar-sized cards; at full drag the next card is already (nearly) the centre; settle eases those same cards into slots — no fade-and-swap.
+- Motion UI constants: `neighbourScale` **0.82**, `neighbourOpacity` **0.45**, `rotateY` ±**22°**, peek `perspective` **1200px** (Flip / `.plate-wrap` **1000px** unchanged).
+- Peeks use **plate** layout size so scale 0.82→1 maps onto full centre size; absolute CoverFlow `x = offset * spacing` (`spacing ≈ 0.62 × plateWidth`).
+- Commit threshold **0.38** of plate width (r4 was ~0.12); light flick inertia `0.55 px/ms`.
+- Three items only. Centre frontal and sharp at rest. `prefers-reduced-motion`: snap, no turning.
+- Live `/dysphoria/` and shared `css/` / `js/` untouched. Primary / thisisjyyeung.com untouched.
 - `noindex,nofollow`.

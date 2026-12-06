@@ -230,11 +230,14 @@
       el.style.setProperty("--peek-scale", String(COVERFLOW_NEIGHBOUR_SCALE));
       el.style.setProperty("--peek-op", String(COVERFLOW_NEIGHBOUR_OPACITY));
       el.style.setProperty("--peek-ry", "0deg");
+      el.style.zIndex = "";
       el.style.transition = "";
       return;
     }
     el.classList.remove("empty");
-    const { w, h } = peekBox(sheet.ar);
+    // r5 growing handoff: peeks share plate layout size so neighbourScale 0.82→1
+    // maps onto full centre size (Motion UI cards are one cardWidth).
+    const { w, h } = plateBox(sheet.ar);
     el.style.width = w + "px";
     el.style.height = h + "px";
     el.style.backgroundImage = `url("${responsiveAsset(sheet.src, w)}")`;
@@ -242,17 +245,24 @@
     el.style.transition = "";
   }
 
-  // Jy 2026-12-06 r4 (CoverFlow mock): Remy / Motion UI CoverFlow reference
+  // Jy 2026-12-06 r5 (CoverFlow mock): growing / continuous handoff
   // https://motion.dev/ui/components/coverflow — neighbourScale 0.82, neighbourOpacity
-  // 0.45, rotation 22°, perspective 1200 on peeks only (Flip keeps .plate-wrap 1000px).
-  // Drag progress p: active ≈ i - p. Left offset = -1 + p; right = 1 + p.
-  // Peeks project from offset (scale/opacity/rotateY + slide). At 390 / 25% drag:
-  // plate ≈70px + rotateY; peeks slide ≈ p * w * 0.62, scale/opacity interpolate.
+  // 0.45, rotation 22°, perspective 1200 on peeks; Flip keeps .plate-wrap 1000px.
+  // During drag, centre + peeks share one CoverFlow projection from progress p
+  // (active ≈ i − p). Incoming peek grows toward full centre; outgoing centre
+  // recedes toward neighbour. Settle eases those same cards into slots — no
+  // fade-and-swap of a still-small peek. Official demo has more cards; we stay at 3.
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
   const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
   const COVERFLOW_PEEK_TURN_DEG = 22;
   // Neighbour pitch ≈ 62% of plate width (Motion-like first-neighbour spacing).
   const COVERFLOW_PEEK_SPACING_FRAC = 0.62;
+  // Remy: ~25% already committed in r4; raise so mid-hold can show two similar cards.
+  const COVERFLOW_COMMIT_FRAC = 0.38;
+  // Light flick inertia (px/ms) — only to match reference settle, not a new language.
+  const COVERFLOW_FLICK_V = 0.55;
+  let coverflowP = 0;
+  let coverflowRaf = 0;
   function preferCoverflowPeekTurn() {
     return !preferReducedMotion();
   }
@@ -265,36 +275,113 @@
       : 0;
     return { scale, opacity, ry };
   }
-  function applyPeekCoverflow(el, px, scale, opacity, ry, withTransition) {
+  function coverflowXFromOffset(offset, spacing) {
+    const a = Math.abs(offset);
+    const d = a <= 1 ? a * spacing : spacing + (a - 1) * spacing * 0.42;
+    return (offset < 0 ? -1 : offset > 0 ? 1 : 0) * d;
+  }
+  function coverflowZ(offset) {
+    return Math.round(20 - Math.min(Math.abs(offset), 2) * 10);
+  }
+  function plateWrapEl() {
+    return plate && plate.closest ? plate.closest(".plate-wrap") : null;
+  }
+  function applyPeekCoverflow(el, px, scale, opacity, ry, withTransition, z) {
     if (!el) return;
     const t = withTransition
-      ? "transform 0.4s var(--ease), opacity 0.35s var(--ease)"
+      ? "transform 0.42s var(--ease), opacity 0.38s var(--ease)"
       : "none";
     el.style.transition = t;
     el.style.setProperty("--peek-x", (px || 0) + "px");
     el.style.setProperty("--peek-scale", String(scale));
     el.style.setProperty("--peek-op", String(opacity));
     el.style.setProperty("--peek-ry", ry.toFixed(2) + "deg");
+    if (z != null) el.style.zIndex = String(z);
   }
   function setPeekCoverflow(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
     const spacing = w * COVERFLOW_PEEK_SPACING_FRAC;
-    // Both peeks share deck slide delta = p * spacing (CoverFlow offset math).
-    const slide = p * spacing;
-    const left = coverflowPeekFromOffset(-1 + p);
-    const right = coverflowPeekFromOffset(1 + p);
-    applyPeekCoverflow(peekLeft, slide, left.scale, left.opacity, left.ry, withTransition);
-    applyPeekCoverflow(peekRight, slide, right.scale, right.opacity, right.ry, withTransition);
+    const leftOff = -1 + p;
+    const rightOff = 1 + p;
+    const left = coverflowPeekFromOffset(leftOff);
+    const right = coverflowPeekFromOffset(rightOff);
+    applyPeekCoverflow(
+      peekLeft,
+      coverflowXFromOffset(leftOff, spacing),
+      left.scale,
+      left.opacity,
+      left.ry,
+      withTransition,
+      coverflowZ(leftOff)
+    );
+    applyPeekCoverflow(
+      peekRight,
+      coverflowXFromOffset(rightOff, spacing),
+      right.scale,
+      right.opacity,
+      right.ry,
+      withTransition,
+      coverflowZ(rightOff)
+    );
+  }
+  /** Project centre plate + peeks from CoverFlow progress p (finger-tracked). */
+  function applyCoverflowProgress(p, withTransition) {
+    p = Math.max(-1, Math.min(1, p || 0));
+    coverflowP = p;
+    const w = (plate && plate.offsetWidth) || 300;
+    const spacing = w * COVERFLOW_PEEK_SPACING_FRAC;
+    const centre = coverflowPeekFromOffset(p);
+    const x = coverflowXFromOffset(p, spacing);
+    const t = withTransition
+      ? "transform 0.42s var(--ease), opacity 0.38s var(--ease), filter 0.38s var(--ease)"
+      : "none";
+    plate.style.transition = t;
+    const turn = preferReducedMotion() ? "" : ` rotateY(${centre.ry.toFixed(2)}deg)`;
+    plate.style.transform = `translateX(${x.toFixed(2)}px)${turn} scale(${centre.scale})`;
+    plate.style.opacity = String(centre.opacity);
+    // Soft mid-move blur (Remy: barely-there; keep unless it fights handoff).
+    const blur = preferReducedMotion() ? 0 : Math.abs(p) * 2.2;
+    plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
+    const wrap = plateWrapEl();
+    if (wrap) wrap.style.zIndex = String(coverflowZ(p));
+    setPeekCoverflow(p, withTransition);
   }
   function setPeekHarmony(p, withTransition) { setPeekCoverflow(p, withTransition); }
   function setPeekMakeRoom(p, withTransition) { setPeekCoverflow(p, withTransition); }
   function setPeekShift(px, withTransition) {
     const w = (plate && plate.offsetWidth) || 300;
-    setPeekCoverflow(w ? (px || 0) / w : 0, withTransition);
+    applyCoverflowProgress(w ? (px || 0) / w : 0, withTransition);
   }
   function clearPeekShift(withTransition) {
-    setPeekCoverflow(0, withTransition);
+    applyCoverflowProgress(0, withTransition);
+  }
+  function cancelCoverflowAnim() {
+    if (coverflowRaf) {
+      cancelAnimationFrame(coverflowRaf);
+      coverflowRaf = 0;
+    }
+  }
+  function animateCoverflowTo(targetP, duration, then) {
+    cancelCoverflowAnim();
+    animating = true;
+    const start = coverflowP;
+    const t0 = performance.now();
+    const dur = Math.max(200, duration || 420);
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / dur);
+      // ease-out cubic — continuous settle of the same projected cards
+      const e = 1 - Math.pow(1 - t, 3);
+      applyCoverflowProgress(start + (targetP - start) * e, false);
+      if (t < 1) {
+        coverflowRaf = requestAnimationFrame(frame);
+      } else {
+        coverflowRaf = 0;
+        applyCoverflowProgress(targetP, false);
+        if (then) then();
+      }
+    }
+    coverflowRaf = requestAnimationFrame(frame);
   }
 
   function titleMarkup(label, name) {
@@ -327,12 +414,15 @@
   function renderPlate(keepTitle) {
     const s = sheets[i];
     const { w, h } = plateBox(s.ar);
+    coverflowP = 0;
     plate.style.width = w + "px";
     plate.style.height = h + "px";
     plate.style.transform = "";
     plate.style.opacity = "";
     plate.style.filter = "";
     plate.style.transition = "";
+    const wrap = plateWrapEl();
+    if (wrap) wrap.style.zIndex = "";
     plate.className = "plate" + (flipped ? " flipped" : "");
     plate.innerHTML =
       `<div class="plate-card">` +
@@ -374,6 +464,7 @@
   }
 
   function commitTo(next, dir) {
+    cancelCoverflowAnim();
     animating = true;
     flipped = false;
     usingAlt = false;
@@ -385,37 +476,25 @@
     flipBtn.classList.remove("on");
     flipBtn.setAttribute("aria-pressed", "false");
     setTitle(dir, next);
-    const dist = dir > 0 ? -1 : 1;
-    const exitPx = dist * (plate.offsetWidth || 300) * 0.18;
-    plate.style.transition = "transform 0.55s var(--ease), opacity 0.45s var(--ease), filter 0.45s var(--ease)";
-    plate.style.transform = `translateX(${dist * 18}%)${coverflowTurn(dist * 0.18)}`;
-    plate.style.opacity = "0";
-    plate.style.filter = "blur(2px)";
-    setPeekCoverflow(dist * 0.18, true);
-    setTimeout(() => {
+    // Continuous handoff: ease p to ±1 so incoming is already the centre card,
+    // then swap sheet content at rest (same visual slots — no fade-swap).
+    const targetP = dir > 0 ? -1 : 1;
+    if (preferReducedMotion()) {
+      // Snap: no turning; still advance without the old fade-swap language.
       i = next;
+      coverflowP = 0;
       renderPlate(true);
-      plate.style.transition = "none";
-      plate.style.transform = `translateX(${-dist * 18}%)${coverflowTurn(-dist * 0.18)}`;
-      plate.style.opacity = "0";
-      plate.style.filter = "blur(2px)";
-      setPeekCoverflow(-dist * 0.18, false);
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          plate.style.transition =
-            "transform 0.6s var(--ease), opacity 0.5s var(--ease), filter 0.5s var(--ease)";
-          plate.style.transform = "translateX(0)";
-          plate.style.opacity = "1";
-          plate.style.filter = "none";
-          clearPeekShift(true);
-          setTimeout(() => {
-            plate.style.transition = "";
-            clearPeekShift(false);
-            endAnimate();
-          }, 620);
-        })
-      );
-    }, 280);
+      endAnimate();
+      return;
+    }
+    const remaining = Math.abs(targetP - coverflowP);
+    const dur = Math.max(280, Math.round(480 * Math.max(0.35, remaining)));
+    animateCoverflowTo(targetP, dur, () => {
+      i = next;
+      coverflowP = 0;
+      renderPlate(true);
+      endAnimate();
+    });
   }
 
   function endAnimate() {
@@ -722,10 +801,7 @@
     function applyPlateDrag(dx) {
       const w = plate.offsetWidth || 300;
       const p = Math.max(-1, Math.min(1, dx / w));
-      plate.style.transform = `translateX(${p * 100}%)${coverflowTurn(p)}`;
-      plate.style.opacity = String(1 - Math.abs(p) * 0.35);
-      plate.style.filter = `blur(${Math.abs(p) * 3}px)`;
-      setPeekCoverflow(p, false);
+      applyCoverflowProgress(p, false);
       titleBtn.style.transition = "none";
       titleBtn.style.transform = `translateX(${p * 40}%)`;
       const ap = Math.abs(p);
@@ -765,6 +841,9 @@
         x0: x,
         y0: y,
         lastY: y,
+        lastX: x,
+        lastT: performance.now(),
+        vx: 0,
         dx: 0,
         dy: 0,
         axis: null,
@@ -831,6 +910,13 @@
       if (drag.axis !== "x") return;
       if (e && e.cancelable) e.preventDefault();
       drag.lastY = y;
+      {
+        const now = performance.now();
+        const dt = Math.max(1, now - (drag.lastT || now));
+        drag.vx = (x - (drag.lastX || x)) / dt;
+        drag.lastX = x;
+        drag.lastT = now;
+      }
       applyPlateDrag(drag.dx);
     }
     function finishDrag(id) {
@@ -839,6 +925,7 @@
       const axis = drag.axis;
       const wasCaptured = drag.captured;
       const pid = drag.id;
+      const vx = drag.vx || 0;
       drag = null;
       clearGesture();
       if (wasCaptured) {
@@ -849,16 +936,22 @@
       // Block peek ghost-click (pointerup→click) from double-advancing after a swipe.
       // Prev/Next (.plate-nav) never consult this — they use go(..., true) / pendingDir.
       suppressPeekClickUntil = performance.now() + 450;
-      const th = Math.min(44, (plate.offsetWidth || 300) * 0.12);
-      if (dx < -th && i < sheets.length - 1) commitTo(i + 1, 1);
-      else if (dx > th && i > 0) commitTo(i - 1, -1);
+      const w = plate.offsetWidth || 300;
+      const th = w * COVERFLOW_COMMIT_FRAC;
+      const flick = Math.abs(vx) > COVERFLOW_FLICK_V;
+      const goNext = (dx < -th || (flick && dx < -16 && vx < 0)) && i < sheets.length - 1;
+      const goPrev = (dx > th || (flick && dx > 16 && vx > 0)) && i > 0;
+      if (goNext) commitTo(i + 1, 1);
+      else if (goPrev) commitTo(i - 1, -1);
       else {
-        plate.style.transition =
-          "transform 0.4s var(--ease), opacity 0.35s var(--ease), filter 0.35s var(--ease)";
-        plate.style.transform = "translateX(0)";
-        plate.style.opacity = "1";
-        plate.style.filter = "none";
-        clearPeekShift(true);
+        // Cancel: ease the same projected cards back to rest (light settle).
+        const remaining = Math.abs(coverflowP);
+        const dur = Math.max(260, Math.round(400 * Math.max(0.3, remaining)));
+        animateCoverflowTo(0, dur, () => {
+          plate.style.transition = "";
+          applyCoverflowProgress(0, false);
+          animating = false;
+        });
       }
     }
     function abortDrag() {
@@ -876,12 +969,11 @@
       }
       resetTitleDragChrome();
       if (axis === "x") {
-        plate.style.transition =
-          "transform 0.4s var(--ease), opacity 0.35s var(--ease), filter 0.35s var(--ease)";
-        plate.style.transform = "translateX(0)";
-        plate.style.opacity = "1";
-        plate.style.filter = "none";
-        clearPeekShift(true);
+        animateCoverflowTo(0, 360, () => {
+          plate.style.transition = "";
+          applyCoverflowProgress(0, false);
+          animating = false;
+        });
       }
     }
 

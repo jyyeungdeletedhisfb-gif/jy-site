@@ -1,21 +1,30 @@
-/* CoverFlow mock r4 only — do not edit live css/dysphoria.css.
-   Remy / Motion UI CoverFlow: neighbour scale 0.82, opacity 0.45, rotateY ±22.
-   perspective(1200px) is on the peek transform only — Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r5 only — do not edit live css/dysphoria.css.
+   Remy / Motion UI CoverFlow growing handoff: neighbour scale 0.82, opacity 0.45,
+   rotateY ±22. Peeks are plate-sized (JS) and centered so absolute CoverFlow x works;
+   scale 0.82→1 grows the incoming peek into the centre plate. perspective(1200px) on
+   the peek transform only — Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
   will-change: transform, opacity;
+  /* Absolute CoverFlow coords from stage centre (overrides left/right: 2%). */
+  left: 50% !important;
+  right: auto !important;
+  transform-origin: center center;
 }
 .peek:hover {
   opacity: var(--peek-op, 0.45);
   filter: none;
 }
-.peek.left {
-  transform: translateY(-50%) translateX(var(--peek-x, 0px)) perspective(1200px) rotateY(var(--peek-ry, 22deg)) scale(var(--peek-scale, 0.82));
-}
+.peek.left,
 .peek.right {
-  transform: translateY(-50%) translateX(var(--peek-x, 0px)) perspective(1200px) rotateY(var(--peek-ry, -22deg)) scale(var(--peek-scale, 0.82));
+  transform: translate(-50%, -50%) translateX(var(--peek-x, 0px)) perspective(1200px)
+    rotateY(var(--peek-ry, 0deg)) scale(var(--peek-scale, 0.82));
 }
 .peek.empty {
   opacity: 0.08;
+}
+.plate {
+  transform-origin: center center;
+  will-change: transform, opacity;
 }
