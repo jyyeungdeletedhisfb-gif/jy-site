@@ -1,13 +1,11 @@
 # Dysphoria CoverFlow preview (noindex mock)
 
-Mirror-only taste preview for Jy — **r6 mid-drag gap + phone plate fill** (2026-12-06).
+Mirror-only taste preview for Jy — **r6.1 phone stability** (2026-12-06).
 
 Reference: https://motion.dev/ui/components/coverflow
 
 - Path: `/mock/dysphoria-coverflow/`
-- Keeps r5 growing / continuous handoff (Jy approved). Remy r6 (t246u follow-up):
-  1. **Mid-drag overlap:** rest spacing stays **0.62×**; during drag pitch opens to **~1.0×** plate width by mid-hold so the two main cards sit a full card apart with a clear gap. Nearer card keeps higher opacity / z so leftover overlap occludes (no double exposure); far peek fades harder.
-  2. **Phone black gutters:** plate widthFrac **0.88** on phone (was 0.72); mock eases sheet pad 16→8 and `overflow: visible` on frame/stage so peeks still read. Desktop rest size unchanged (0.72 / 560 cap).
-- Motion UI: neighbourScale **0.82**, neighbourOpacity **0.45**, rotateY ±**22°**, peek perspective **1200px** (Flip / `.plate-wrap` **1000px** unchanged).
-- Commit **0.38**; flick **0.55 px/ms**. Three items. `prefers-reduced-motion`: snap, no turning.
-- Live `/dysphoria/` and shared `css/` / `js/` untouched. Primary untouched. `noindex,nofollow`.
+- Keeps r6 mid-drag pitch (~1.0×) + growing handoff + phone widthFrac **0.88**.
+- **r6.1 (Jy phone bug):** mobile URL-bar show/hide was firing `resize` → `renderPlate` → `plateBox(innerHeight)` so the page kept rescaling on any interaction. Layout viewport is now locked (width-jump / orientation only). Peeks use the **centre plate box** (one stage aspect; cover-crop) so neighbour AR differences cannot warp the carousel. Plate sets `aspect-ratio` with width/height. Reverted r6 `overflow: visible` (scrollWidth jumps).
+- Motion UI: neighbourScale **0.82**, neighbourOpacity **0.45**, rotateY ±**22°**, peek perspective **1200px**.
+- Live `/dysphoria/` and shared `css/` / `js/` untouched. `noindex,nofollow`.

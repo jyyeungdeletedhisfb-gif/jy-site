@@ -173,15 +173,40 @@
   function currentLoupeSrc() {
     return responsiveAsset(currentPath(), 0, { largest: true });
   }
+  // r6.1 phone stability (Jy 2026-12-06): mobile URL-bar show/hide fires resize and
+  // changes innerHeight. Recalculating plateBox → renderPlate on every flicker made
+  // the mock keep rescaling. Lock a layout viewport; only refresh on real width jumps
+  // (rotation / desktop resize), never mid-gesture.
+  let layoutViewport = null;
+  function captureLayoutViewport(force) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (force || !layoutViewport) {
+      layoutViewport = { w, h };
+      return layoutViewport;
+    }
+    // Significant width change only (orientation / real window resize).
+    if (Math.abs(w - layoutViewport.w) >= 48) {
+      layoutViewport = { w, h };
+    }
+    // Height-only jitter (URL bar): ignore — keep locked w/h.
+    return layoutViewport;
+  }
   function plateBox(ar) {
-    const maxH = Math.min(window.innerHeight * 0.65, 720);
-    // r6 (Remy): phone 0.72 left ~14% black gutters (old small-peek leftover).
-    // Raise phone cap only; desktop stays 0.72 (560px hard cap usually binds first).
-    const phone = window.matchMedia("(max-width: 800px)").matches;
+    const vp = captureLayoutViewport(false);
+    const ratio = (ar && ar > 0) ? ar : 1;
+    // Phone match on locked width so URL-bar height cannot flip the breakpoint.
+    const phone = vp.w <= 800;
+    // Keep r6 phone fill; stability comes from locked viewport, not from shrinking.
     const widthFrac = phone ? 0.88 : 0.72;
-    const maxW = Math.min(window.innerWidth * widthFrac, 560);
-    let h = maxH, w = h * ar;
-    if (w > maxW) { w = maxW; h = w / ar; }
+    // Width-first: pick width, derive height from sheet AR so ratio cannot drift.
+    let w = Math.min(vp.w * widthFrac, 560);
+    let h = w / ratio;
+    const maxH = Math.min(vp.h * 0.65, 720);
+    if (h > maxH) {
+      h = maxH;
+      w = h * ratio;
+    }
     return { w, h };
   }
   /** Tallest plate box across all sheets (smallest AR under same maxW/maxH). */
@@ -202,6 +227,9 @@
   function peekBox(ar) {
     const { w, h } = plateBox(ar);
     return { w: w * 0.55, h: h * 0.55 };
+  }
+  function gestureBusy() {
+    return !!(animating || (plateStage && plateStage.classList.contains("is-gesture")));
   }
 
   let tracklistOpenY = 0;
@@ -239,17 +267,22 @@
       return;
     }
     el.classList.remove("empty");
-    // r5 growing handoff: peeks share plate layout size so neighbourScale 0.82→1
-    // maps onto full centre size (Motion UI cards are one cardWidth).
-    const { w, h } = plateBox(sheet.ar);
+    // r5 growing handoff: peeks share centre plate box (not each sheet's own AR) so
+    // CoverFlow cards keep one stage aspect; photo crops via background-size cover.
+    // Stops mid-carousel "plates adjust aspect ratio" when neighbours differ (0.75/1/1.5).
+    const centreAr = (sheets[i] && sheets[i].ar) || sheet.ar || 1;
+    const { w, h } = plateBox(centreAr);
     el.style.width = w + "px";
     el.style.height = h + "px";
     el.style.backgroundImage = `url("${responsiveAsset(sheet.src, w)}")`;
+    el.style.backgroundSize = "cover";
+    el.style.backgroundPosition = "center";
     el.style.setProperty("--peek-x", "0px");
     el.style.transition = "";
   }
 
-  // Jy 2026-12-06 r6 (CoverFlow mock): mid-drag pitch + phone plate fill
+  // Jy 2026-12-06 r6 + r6.1 (CoverFlow mock): mid-drag pitch + phone plate fill;
+  // r6.1 locks layout viewport / centre-AR peeks so phone URL-bar cannot rescale.
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
@@ -452,6 +485,8 @@
     coverflowP = 0;
     plate.style.width = w + "px";
     plate.style.height = h + "px";
+    // Lock ratio in CSS too — width/height stay a pair; no independent retune.
+    plate.style.aspectRatio = `${w} / ${h}`;
     plate.style.transform = "";
     plate.style.opacity = "";
     plate.style.filter = "";
@@ -1208,9 +1243,24 @@
       if (e.key === "f" || e.key === "F") flipBtn.click();
     });
     window.addEventListener("scroll", scrub, { passive: true });
+    // Capture once after bind so the first layout is stable before any URL-bar flicker.
+    captureLayoutViewport(true);
     window.addEventListener("resize", () => {
       scrub();
+      const prev = layoutViewport ? layoutViewport.w : 0;
+      captureLayoutViewport(false);
+      const widthJump = Math.abs((layoutViewport ? layoutViewport.w : 0) - prev) >= 48;
+      // Mobile URL-bar: height-only resize — do NOT renderPlate (that was the rescale bug).
+      if (!widthJump) return;
+      if (gestureBusy()) return;
       renderPlate(true);
+    });
+    // Orientation is a real layout change; force a fresh lock then relayout when idle.
+    window.addEventListener("orientationchange", () => {
+      setTimeout(() => {
+        captureLayoutViewport(true);
+        if (!gestureBusy()) renderPlate(true);
+      }, 250);
     });
 
     toTop.addEventListener("click", () =>
