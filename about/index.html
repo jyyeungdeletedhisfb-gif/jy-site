@@ -15,7 +15,9 @@
   <meta property="og:title" content="About — Jy Yeüng" />
   <meta property="og:description" content="Jy Yeüng — artist first, creator right next to it. Photography, self-portrait, graphic design." />
   <meta property="og:url" content="https://thisisjyyeung.com/about/" />
-  <meta property="og:image" content="assets/about/hero-i.jpg?v=img-srcset-v2" />
+  <meta property="og:image" content="https://thisisjyyeung.com/assets/about/hero-i-1280w.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://thisisjyyeung.com/assets/about/hero-i-1280w.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="stylesheet" href="css/chrome.css?v=logo-s-20261112-r6" />
   <link rel="stylesheet" href="css/about.css?v=pm-board-2026-11-02" />
@@ -57,36 +59,52 @@
   <main class="about-main">
     <section class="about-hero float-up" aria-label="Portrait" data-about-hero>
       <div class="about-hero__stage">
-        <img
-          class="about-hero__img is-active"
-          data-voice="i"
-          src="assets/about/hero-i.jpg?v=img-srcset-v2"
-          srcset="assets/about/hero-i-640w.jpg?v=img-srcset-v2 640w,
-              assets/about/hero-i-1080w.jpg?v=img-srcset-v2 1080w,
-              assets/about/hero-i-1280w.jpg?v=img-srcset-v2 1280w,
-              assets/about/hero-i.jpg?v=img-srcset-v2 1600w"
-          sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw"
-          alt="Jy Yeüng"
-          width="1600"
-          height="2400"
-          decoding="async"
-          fetchpriority="high"
-        />
-        <img
-          class="about-hero__img"
-          data-voice="he"
-          src="assets/about/hero-he.jpg?v=img-srcset-v2"
-          srcset="assets/about/hero-he-640w.jpg?v=img-srcset-v2 640w,
-              assets/about/hero-he-1080w.jpg?v=img-srcset-v2 1080w,
-              assets/about/hero-he-1280w.jpg?v=img-srcset-v2 1280w,
-              assets/about/hero-he.jpg?v=img-srcset-v2 1600w"
-          sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw"
-          alt="Jy Yeüng"
-          width="1600"
-          height="2400"
-          decoding="async"
-          hidden
-        />
+        <picture>
+          <source type="image/webp"
+            srcset="assets/about/hero-i-640w.webp?v=img-compress-v1 640w,
+              assets/about/hero-i-1080w.webp?v=img-compress-v1 1080w,
+              assets/about/hero-i-1280w.webp?v=img-compress-v1 1280w,
+              assets/about/hero-i.webp?v=img-compress-v1 1600w"
+            sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw" />
+          <img
+            class="about-hero__img is-active"
+            data-voice="i"
+            src="assets/about/hero-i.jpg?v=img-compress-v1"
+            srcset="assets/about/hero-i-640w.jpg?v=img-compress-v1 640w,
+                assets/about/hero-i-1080w.jpg?v=img-compress-v1 1080w,
+                assets/about/hero-i-1280w.jpg?v=img-compress-v1 1280w,
+                assets/about/hero-i.jpg?v=img-compress-v1 1600w"
+            sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw"
+            alt="Jy Yeüng"
+            width="1600"
+            height="2400"
+            decoding="async"
+            fetchpriority="high"
+          />
+        </picture>
+        <picture>
+          <source type="image/webp"
+            srcset="assets/about/hero-he-640w.webp?v=img-compress-v1 640w,
+              assets/about/hero-he-1080w.webp?v=img-compress-v1 1080w,
+              assets/about/hero-he-1280w.webp?v=img-compress-v1 1280w,
+              assets/about/hero-he.webp?v=img-compress-v1 1600w"
+            sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw" />
+          <img
+            class="about-hero__img"
+            data-voice="he"
+            src="assets/about/hero-he.jpg?v=img-compress-v1"
+            srcset="assets/about/hero-he-640w.jpg?v=img-compress-v1 640w,
+                assets/about/hero-he-1080w.jpg?v=img-compress-v1 1080w,
+                assets/about/hero-he-1280w.jpg?v=img-compress-v1 1280w,
+                assets/about/hero-he.jpg?v=img-compress-v1 1600w"
+            sizes="(min-width: 768px) and (orientation: landscape) 50vw, 100vw"
+            alt="Jy Yeüng"
+            width="1600"
+            height="2400"
+            decoding="async"
+            hidden
+          />
+        </picture>
       </div>
     </section>
 
@@ -179,6 +197,6 @@
   </script>
 
   <script src="js/chrome.js?v=ehw-v2.0-b" defer></script>
-  <script src="js/about.js?v=img-srcset-v2" defer></script>
+  <script src="js/about.js?v=img-compress-v1" defer></script>
 </body>
 </html>

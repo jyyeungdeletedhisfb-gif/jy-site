@@ -7,7 +7,7 @@
     return u.href;
   })();
   const VARIANTS_URL = new URL("content/image-variants.json", document.baseURI).href;
-  const ASSET_V = "img-srcset-v2";
+  const ASSET_V = "img-compress-v1";
   function assetUrl(path) {
     if (!path) return "";
     if (/^https?:/i.test(path)) return path;
