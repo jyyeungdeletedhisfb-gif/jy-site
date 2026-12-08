@@ -1,7 +1,7 @@
-/* CoverFlow mock r6.2 only — do not edit live css/dysphoria.css.
-   r6 mid-drag pitch + r6.1 layout lock kept. r6.2: phone widthFrac 0.72 (match live)
-   and shared stage AR 0.75 (The Host) so carousel AR does not bounce. Peeks centered;
-   perspective 1200 on peek transform — Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r6.3 only — do not edit live css/dysphoria.css.
+   Per-sheet native AR restored (r6.3). Phone widthFrac 0.72 (r6.2). Layout lock (r6.1).
+   Mid-drag pitch ~1.0× + growing handoff kept. Peeks centered; perspective 1200 on
+   peek transform — Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
@@ -35,7 +35,6 @@
   background-position: center;
 }
 
-/* Phone: slightly tighter sheet pad than live 16px; keep overflow hidden. */
 @media (max-width: 800px) {
   .sheets {
     padding-left: 8px;

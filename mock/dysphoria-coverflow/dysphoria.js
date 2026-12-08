@@ -173,16 +173,13 @@
   function currentLoupeSrc() {
     return responsiveAsset(currentPath(), 0, { largest: true });
   }
-  // r6.1 phone stability (Jy 2026-12-06): mobile URL-bar show/hide fires resize and
-  // changes innerHeight. Recalculating plateBox → renderPlate on every flicker made
-  // the mock keep rescaling. Lock a layout viewport; only refresh on real width jumps
-  // (rotation / desktop resize), never mid-gesture.
-  // r6.2 (Jy t253u): phone widthFrac back to live 0.72 (r6 0.88 felt claustrophobic);
-  // one shared CoverFlow stage box at The Host AR 0.75 so 1 / 1.5 plates do not bounce.
+  // r6.1 phone stability: lock layout viewport; ignore height-only URL-bar resize.
+  // r6.2: COVERFLOW_WIDTH_FRAC 0.72 (match live phone size; keep).
+  // r6.3 (Jy t360u): restore per-sheet native AR (drop shared 0.75 stage). Size each
+  // peek by THAT sheet's plateBox during rest AND gesture so settle does not change
+  // silhouette (stutter / different profile on side lock).
   let layoutViewport = null;
-  // Live The Host plate ratio (3:4). Shared stage for centre + peeks; photos cover-crop.
-  const COVERFLOW_STAGE_AR = 0.75;
-  // Match live /dysphoria/ plateBox maxW frac (Jy screenshot ≈ 0.719).
+  // Match live /dysphoria/ plateBox maxW frac (Jy: 0.72 feels right; not r6 0.88).
   const COVERFLOW_WIDTH_FRAC = 0.72;
   function captureLayoutViewport(force) {
     const w = window.innerWidth;
@@ -191,32 +188,29 @@
       layoutViewport = { w, h };
       return layoutViewport;
     }
-    // Significant width change only (orientation / real window resize).
     if (Math.abs(w - layoutViewport.w) >= 48) {
       layoutViewport = { w, h };
     }
-    // Height-only jitter (URL bar): ignore — keep locked w/h.
     return layoutViewport;
   }
-  /** Fixed CoverFlow stage (width + height). Ignores per-sheet AR for layout. */
-  function stageBox() {
+  /** Live-equivalent plate box for a sheet AR, using the locked layout viewport. */
+  function plateBox(ar) {
     const vp = captureLayoutViewport(false);
-    let w = Math.min(vp.w * COVERFLOW_WIDTH_FRAC, 560);
-    let h = w / COVERFLOW_STAGE_AR;
+    const ratio = (ar && ar > 0) ? ar : 1;
     const maxH = Math.min(vp.h * 0.65, 720);
-    if (h > maxH) {
-      h = maxH;
-      w = h * COVERFLOW_STAGE_AR;
-    }
+    const maxW = Math.min(vp.w * COVERFLOW_WIDTH_FRAC, 560);
+    // Same height-first clamp as live js/dysphoria.js plateBox.
+    let h = maxH, w = h * ratio;
+    if (w > maxW) { w = maxW; h = w / ratio; }
     return { w, h };
   }
-  // plateBox kept for call sites; mock CoverFlow always uses the shared stage.
-  function plateBox(ar) {
-    return stageBox();
-  }
   function maxPlateBox() {
-    // Stage height is constant — reserve no longer tracks the tallest sheet AR.
-    return { h: stageBox().h };
+    let maxH = 0;
+    for (let n = 0; n < sheets.length; n++) {
+      const { h } = plateBox(sheets[n].ar);
+      if (h > maxH) maxH = h;
+    }
+    return { h: maxH };
   }
   function syncStageReserve() {
     if (!plateStage || !sheets.length) return;
@@ -225,7 +219,7 @@
     return h;
   }
   function peekBox(ar) {
-    const { w, h } = stageBox();
+    const { w, h } = plateBox(ar);
     return { w: w * 0.55, h: h * 0.55 };
   }
   function gestureBusy() {
@@ -258,6 +252,7 @@
       el.classList.add("empty");
       el.style.backgroundImage = "";
       el.style.width = el.style.height = "120px";
+      el.style.aspectRatio = "";
       el.style.setProperty("--peek-x", "0px");
       el.style.setProperty("--peek-scale", String(COVERFLOW_NEIGHBOUR_SCALE));
       el.style.setProperty("--peek-op", String(COVERFLOW_NEIGHBOUR_OPACITY));
@@ -267,11 +262,12 @@
       return;
     }
     el.classList.remove("empty");
-    // r6.2: peeks use the shared CoverFlow stage box (AR 0.75), not the neighbour's AR.
-    const { w, h } = stageBox();
+    // r6.3: peek layout box = that sheet's native plateBox (same as when it is centre).
+    // Growing handoff scales this box 0.82→1; settle must not retune AR/silhouette.
+    const { w, h } = plateBox(sheet.ar);
     el.style.width = w + "px";
     el.style.height = h + "px";
-    el.style.aspectRatio = `${COVERFLOW_STAGE_AR}`;
+    el.style.aspectRatio = String((sheet.ar && sheet.ar > 0) ? sheet.ar : (w / h));
     el.style.backgroundImage = `url("${responsiveAsset(sheet.src, w)}")`;
     el.style.backgroundSize = "cover";
     el.style.backgroundPosition = "center";
@@ -279,14 +275,14 @@
     el.style.transition = "";
   }
 
-  // Jy 2026-12-06 r6 / r6.1 / r6.2 (CoverFlow mock): mid-drag pitch; layout lock;
-  // r6.2 phone widthFrac 0.72 + shared stage AR 0.75 (no carousel aspect bounce).
+  // Jy CoverFlow mock r6–r6.3: mid-drag pitch; layout lock; widthFrac 0.72;
+  // r6.3 restores per-sheet native AR (no shared 0.75 stage) + settle silhouette fix.
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
   // with a clear gap; keep the nearer card more opaque / higher z so leftover
   // overlap occludes instead of double-exposing. Far peek fades harder so it
-  // does not blend through. Phone plate widthFrac 0.72 (r6.2; was 0.88 in r6).
+  // does not blend through. Phone plate widthFrac 0.72 kept (r6.2). Native AR (r6.3).
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
   const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
   const COVERFLOW_PEEK_TURN_DEG = 22;
@@ -479,12 +475,12 @@
 
   function renderPlate(keepTitle) {
     const s = sheets[i];
-    const { w, h } = stageBox();
+    const { w, h } = plateBox(s.ar);
     coverflowP = 0;
     plate.style.width = w + "px";
     plate.style.height = h + "px";
-    // Shared stage AR — progressing 0.75→1→1.5 sheets must not morph the frame.
-    plate.style.aspectRatio = String(COVERFLOW_STAGE_AR);
+    // Native sheet AR (r6.3) — matches live Dysphoria plateBox ratio for this track.
+    plate.style.aspectRatio = String((s.ar && s.ar > 0) ? s.ar : (w / h));
     plate.style.transform = "";
     plate.style.opacity = "";
     plate.style.filter = "";
