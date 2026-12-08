@@ -1,6 +1,6 @@
-/* CoverFlow mock r6.3 only — do not edit live css/dysphoria.css.
-   Per-sheet native AR restored (r6.3). Phone widthFrac 0.72 (r6.2). Layout lock (r6.1).
-   Mid-drag pitch ~1.0× + growing handoff kept. Peeks centered; perspective 1200 on
+/* CoverFlow mock r6.4 only — do not edit live css/dysphoria.css.
+   Native AR (r6.3) + widthFrac 0.72 + layout lock. r6.4: settle reuses peek faces
+   (no backgroundImage blank → grey flash). Peeks centered; perspective 1200 on
    peek transform — Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
@@ -9,8 +9,11 @@
   left: 50% !important;
   right: auto !important;
   transform-origin: center center;
+  /* Avoid shared shorthand wiping: keep color only; image is inline. */
+  background-color: #111;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
   box-sizing: border-box;
 }
 .peek:hover {

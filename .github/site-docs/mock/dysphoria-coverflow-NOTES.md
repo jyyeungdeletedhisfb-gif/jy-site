@@ -1,11 +1,11 @@
 # Dysphoria CoverFlow preview (noindex mock)
 
-Mirror-only taste preview for Jy — **r6.3 native AR** (2026-12-08).
+Mirror-only taste preview for Jy — **r6.4 settle smooth** (2026-12-08).
 
 Reference: https://motion.dev/ui/components/coverflow
 
 - Path: `/mock/dysphoria-coverflow/`
-- **r6.3 (Jy t360u):** restore per-plate **native aspect ratios** (drop r6.2 shared 0.75 stage / cover-crop). Each centre + peek uses that sheet’s `plateBox(ar)`. Peeks keep their own AR through the gesture so settle does not stutter into a different silhouette. Phone **widthFrac 0.72** kept (r6.2 size).
-- Keeps r6 mid-drag pitch (~1.0×) + growing handoff; r6.1 layout-viewport lock.
-- Motion UI: neighbourScale **0.82**, neighbourOpacity **0.45**, rotateY ±**22°**, peek perspective **1200px**.
+- **r6.4 (Jy via Dex):** on settle, peeks no longer flash grey / reload. `settleHandoff` reuses already-painted peek/centre faces; `setPeek` never blanks `backgroundImage` (shared `#111` would flash); new far neighbour is pre-decoded. Native AR + widthFrac **0.72** kept.
+- Keeps r6 mid-drag pitch (~1.0×) + growing handoff; r6.1 layout-viewport lock; r6.3 per-sheet AR.
+- This file lives under `.github/site-docs/` (not published on Pages).
 - Live `/dysphoria/` and shared `css/` / `js/` untouched. `noindex,nofollow`.

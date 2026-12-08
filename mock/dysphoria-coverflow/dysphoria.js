@@ -247,12 +247,35 @@
     });
   }
 
-  function setPeek(el, sheet) {
+  function sheetDisplaySrc(sheet) {
+    if (!sheet) return "";
+    const { w } = plateBox(sheet.ar);
+    return responsiveAsset(sheet.src, w);
+  }
+  function preloadSheet(sheet) {
+    const src = sheetDisplaySrc(sheet);
+    if (!src) return Promise.resolve();
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = img.onerror = () => resolve();
+      img.src = src;
+    });
+  }
+  function preloadAround(index) {
+    [index - 2, index - 1, index, index + 1, index + 2].forEach((n) => {
+      if (n >= 0 && n < sheets.length) preloadSheet(sheets[n]);
+    });
+  }
+  function setPeek(el, sheet, sheetIndex) {
+    if (!el) return;
     if (!sheet) {
       el.classList.add("empty");
-      el.style.backgroundImage = "";
+      // r6.4: never clear backgroundImage — shared .peek uses background:#111; blanking
+      // flashes solid grey on settle. empty class already drops opacity.
       el.style.width = el.style.height = "120px";
       el.style.aspectRatio = "";
+      el.dataset.peekSrc = "";
+      el.dataset.sheetIndex = "";
       el.style.setProperty("--peek-x", "0px");
       el.style.setProperty("--peek-scale", String(COVERFLOW_NEIGHBOUR_SCALE));
       el.style.setProperty("--peek-op", String(COVERFLOW_NEIGHBOUR_OPACITY));
@@ -262,21 +285,25 @@
       return;
     }
     el.classList.remove("empty");
-    // r6.3: peek layout box = that sheet's native plateBox (same as when it is centre).
-    // Growing handoff scales this box 0.82→1; settle must not retune AR/silhouette.
+    // Native AR box for THIS sheet (r6.3); reuse painted face when src unchanged (r6.4).
     const { w, h } = plateBox(sheet.ar);
+    const src = responsiveAsset(sheet.src, w);
     el.style.width = w + "px";
     el.style.height = h + "px";
     el.style.aspectRatio = String((sheet.ar && sheet.ar > 0) ? sheet.ar : (w / h));
-    el.style.backgroundImage = `url("${responsiveAsset(sheet.src, w)}")`;
     el.style.backgroundSize = "cover";
     el.style.backgroundPosition = "center";
+    if (el.dataset.peekSrc !== src) {
+      el.dataset.peekSrc = src;
+      el.style.backgroundImage = `url("${src}")`;
+    }
+    el.dataset.sheetIndex = sheetIndex != null ? String(sheetIndex) : "";
     el.style.setProperty("--peek-x", "0px");
     el.style.transition = "";
   }
 
-  // Jy CoverFlow mock r6–r6.3: mid-drag pitch; layout lock; widthFrac 0.72;
-  // r6.3 restores per-sheet native AR (no shared 0.75 stage) + settle silhouette fix.
+  // Jy CoverFlow mock r6–r6.4: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.4 settle reuses peek faces (no grey flash / remount on lock).
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
@@ -498,9 +525,10 @@
     syncLinerInteractive();
     syncLinerFade();
     if (!keepTitle) setTitle(0);
-    setPeek(peekLeft, i > 0 ? sheets[i - 1] : null);
-    setPeek(peekRight, i < sheets.length - 1 ? sheets[i + 1] : null);
+    setPeek(peekLeft, i > 0 ? sheets[i - 1] : null, i > 0 ? i - 1 : null);
+    setPeek(peekRight, i < sheets.length - 1 ? sheets[i + 1] : null, i < sheets.length - 1 ? i + 1 : null);
     setPeekCoverflow(0, false);
+    preloadAround(i);
     tracklist.querySelectorAll("button").forEach((b) =>
       b.classList.toggle("active", +b.dataset.i === i)
     );
@@ -527,6 +555,99 @@
     if (nextBtn) nextBtn.disabled = i >= sheets.length - 1;
   }
 
+  /**
+   * r6.4 settle: after handoff animation (p at ±1), reuse already-painted faces.
+   * Do not blank peek backgroundImage / remount peeks — that caused the grey flash.
+   * Only the far neighbour may get a new src (pre-decoded when possible).
+   */
+  function settleHandoff(dir, prevIndex, prevSheet, prevCentreBg) {
+    const s = sheets[i];
+    const { w, h } = plateBox(s.ar);
+    coverflowP = 0;
+
+    const incomingPeek = dir > 0 ? peekRight : peekLeft;
+    const incomingBg =
+      (incomingPeek && incomingPeek.style.backgroundImage) ||
+      `url("${currentSrc()}")`;
+
+    plate.style.width = w + "px";
+    plate.style.height = h + "px";
+    plate.style.aspectRatio = String((s.ar && s.ar > 0) ? s.ar : (w / h));
+    plate.style.transform = "";
+    plate.style.opacity = "";
+    plate.style.filter = "";
+    plate.style.transition = "";
+    const wrap = plateWrapEl();
+    if (wrap) wrap.style.zIndex = "";
+    plate.className = "plate";
+    // Seed centre shot from the incoming peek face (already decoded on screen).
+    plate.innerHTML =
+      `<div class="plate-card">` +
+      `<div class="shot-wrap"><div class="shot" style="background-image:${incomingBg}" role="img" aria-label="${displayTitle(s)}"></div></div>` +
+      linerMarkup(s, i) +
+      `</div>`;
+    const linerScroll = plate.querySelector(".liner-scroll");
+    if (linerScroll) linerScroll.addEventListener("scroll", syncLinerFade, { passive: true });
+    syncLinerInteractive();
+    syncLinerFade();
+
+    // Outgoing centre → side peek (reuse previous centre paint — no reload).
+    const outPeek = dir > 0 ? peekLeft : peekRight;
+    if (prevSheet) {
+      const box = plateBox(prevSheet.ar);
+      const src = responsiveAsset(prevSheet.src, box.w);
+      outPeek.classList.remove("empty");
+      outPeek.style.width = box.w + "px";
+      outPeek.style.height = box.h + "px";
+      outPeek.style.aspectRatio = String(
+        (prevSheet.ar && prevSheet.ar > 0) ? prevSheet.ar : (box.w / box.h)
+      );
+      outPeek.style.backgroundSize = "cover";
+      outPeek.style.backgroundPosition = "center";
+      if (prevCentreBg) outPeek.style.backgroundImage = prevCentreBg;
+      else if (outPeek.dataset.peekSrc !== src) {
+        outPeek.style.backgroundImage = `url("${src}")`;
+      }
+      outPeek.dataset.peekSrc = src;
+      outPeek.dataset.sheetIndex = String(prevIndex);
+      outPeek.style.transition = "";
+    } else {
+      setPeek(outPeek, null);
+    }
+
+    // Far peek beyond the new centre — may be a new sheet; src skip if unchanged.
+    const farIndex = dir > 0 ? i + 1 : i - 1;
+    const farPeek = dir > 0 ? peekRight : peekLeft;
+    const farSheet =
+      farIndex >= 0 && farIndex < sheets.length ? sheets[farIndex] : null;
+    setPeek(farPeek, farSheet, farSheet ? farIndex : null);
+
+    setPeekCoverflow(0, false);
+    preloadAround(i);
+
+    tracklist.querySelectorAll("button").forEach((b) =>
+      b.classList.toggle("active", +b.dataset.i === i)
+    );
+    loupe.style.backgroundImage = `url("${currentLoupeSrc()}")`;
+    loupe.style.backgroundSize = `${w * ZOOM}px ${h * ZOOM}px`;
+    const reserveH = syncStageReserve() || h;
+    if (plateStage) {
+      if (window.matchMedia("(max-width: 800px)").matches) {
+        plateStage.style.setProperty("--peek-cy", reserveH / 2 + "px");
+      } else {
+        plateStage.style.removeProperty("--peek-cy");
+      }
+    }
+    replaceBtn.disabled = !s.alt;
+    replaceBtn.classList.toggle("on", !!s.alt && usingAlt);
+    flipBtn.classList.remove("on");
+    flipBtn.setAttribute("aria-pressed", "false");
+    loupeBtn.classList.remove("on");
+    loupeBtn.setAttribute("aria-pressed", "false");
+    if (prevBtn) prevBtn.disabled = i <= 0;
+    if (nextBtn) nextBtn.disabled = i >= sheets.length - 1;
+  }
+
   function commitTo(next, dir) {
     cancelCoverflowAnim();
     animating = true;
@@ -540,23 +661,28 @@
     flipBtn.classList.remove("on");
     flipBtn.setAttribute("aria-pressed", "false");
     setTitle(dir, next);
-    // Continuous handoff: ease p to ±1 so incoming is already the centre card,
-    // then swap sheet content at rest (same visual slots — no fade-swap).
+    // Pre-decode destination + far neighbour before settle frame.
+    preloadSheet(sheets[next]);
+    const far = next + (dir > 0 ? 1 : -1);
+    if (far >= 0 && far < sheets.length) preloadSheet(sheets[far]);
+
     const targetP = dir > 0 ? -1 : 1;
     if (preferReducedMotion()) {
-      // Snap: no turning; still advance without the old fade-swap language.
       i = next;
       coverflowP = 0;
       renderPlate(true);
       endAnimate();
       return;
     }
+    const prevIndex = i;
+    const prevSheet = sheets[i];
+    const prevCentreBg =
+      (plate.querySelector && plate.querySelector(".shot")?.style.backgroundImage) || "";
     const remaining = Math.abs(targetP - coverflowP);
     const dur = Math.max(280, Math.round(480 * Math.max(0.35, remaining)));
     animateCoverflowTo(targetP, dur, () => {
       i = next;
-      coverflowP = 0;
-      renderPlate(true);
+      settleHandoff(dir, prevIndex, prevSheet, prevCentreBg);
       endAnimate();
     });
   }
