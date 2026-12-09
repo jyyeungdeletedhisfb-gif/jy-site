@@ -311,8 +311,8 @@
     paintPeek(el, sheet, sheetIndex);
   }
 
-  // Jy CoverFlow mock r6–r6.7: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.5 centre URL fix; r6.6 peek paint; r6.7 early handoff (no lock-moment grey edge).
+  // Jy CoverFlow mock r6–r6.8: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.5 centre URL fix; r6.6 peek paint; r6.7 early handoff; r6.8 held-drag shot shift.
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
@@ -333,6 +333,10 @@
   // trailing strip is only the photo's blank backdrop (Dex: flat light-grey on
   // Pin→Trance). Handoff while the subject is still in the visible side band.
   const COVERFLOW_HANDOFF_P = 0.70;
+  // r6.8: max |translateX| of centre .shot as fraction of plate width at |p|=1.
+  // ~0.42 moves Pin subject into the trailing gutter strip without a black gap
+  // on that strip (gap stays on the leading/exiting edge, off-screen when held far).
+  const COVERFLOW_SHOT_SHIFT_FRAC = 0.42;
   const COVERFLOW_COMMIT_FRAC = 0.38;
   const COVERFLOW_FLICK_V = 0.55;
   let coverflowP = 0;
@@ -444,19 +448,24 @@
     plate.style.opacity = String(coverflowCentreOpacity(p));
     const blur = preferReducedMotion() ? 0 : Math.abs(p) * 2.2;
     plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
-    // r6.7: as the centre exits, bias .shot background toward the trailing edge so
-    // the subject (not the blank backdrop margin) stays in the visible side strip
-    // until settleHandoff remaps roles. p<0 → plate exits left → keep subject on
-    // the right of the plate box; p>0 → exit right → keep subject on the left.
+    // r6.8: percentage background-position is a no-op when background-size:cover
+    // and the photo AR matches the plate (Pin 1:1) — no free crop axis to slide.
+    // Translate the inner .shot inside overflow:hidden .shot-wrap so the subject
+    // moves into the visible trailing strip while the finger holds |p| near 1.
+    // p<0 exit left → trailing = right edge → translateX POSITIVE (gap on left /
+    // leading edge, off-screen). p>0 → translateX negative. Cap so the black gap
+    // never enters the trailing visible strip. Plate size/AR unchanged; Flip OK.
     const shot = plate.querySelector && plate.querySelector(".shot");
     if (shot) {
+      shot.style.backgroundPosition = "center";
       const a = Math.abs(p);
-      if (a > 0.12) {
-        const bias = Math.min(1, (a - 0.12) / 0.5); // 0..1
-        const pct = p < 0 ? 50 + bias * 42 : 50 - bias * 42; // toward trailing edge
-        shot.style.backgroundPosition = pct.toFixed(1) + "% center";
+      if (a > 0.08) {
+        const t = Math.min(1, (a - 0.08) / 0.92);
+        // Sign: -p so exit-left (p<0) shifts shot rightward into the trailing strip.
+        const px = -p * w * COVERFLOW_SHOT_SHIFT_FRAC * t;
+        shot.style.transform = "translateX(" + px.toFixed(2) + "px)";
       } else {
-        shot.style.backgroundPosition = "center";
+        shot.style.transform = "";
       }
     }
     const wrap = plateWrapEl();
@@ -521,12 +530,32 @@
       titleBtn.innerHTML = titleMarkup(label, name);
       return;
     }
-    titleBtn.classList.remove("enter-from-left", "enter-from-right");
-    titleBtn.classList.add(dir > 0 ? "exit-left" : "exit-right");
-    setTimeout(() => {
-      titleBtn.innerHTML = titleMarkup(label, name);
-      titleBtn.className = "title-btn " + (dir > 0 ? "enter-from-right" : "enter-from-left");
-    }, 160);
+    // r6.8: swap text on the commit frame so title matches centre at settle
+    // (was setTimeout 160 → long-drag release showed 06 while centre already 07).
+    // Keep existing enter-from-* animation; do not add a new title animation.
+    titleBtn.classList.remove("enter-from-left", "enter-from-right", "exit-left", "exit-right");
+    titleBtn.style.transform = "";
+    titleBtn.style.opacity = "";
+    titleBtn.innerHTML = titleMarkup(label, name);
+    titleBtn.className = "title-btn " + (dir > 0 ? "enter-from-right" : "enter-from-left");
+  }
+
+  /** During a held drag, show the sheet that is visually centre (|p|>0.5). */
+  function syncTitleForDragProgress(p) {
+    let idx = i;
+    const ap = Math.abs(p || 0);
+    if (ap > 0.5) {
+      if (p < 0 && i < sheets.length - 1) idx = i + 1;
+      else if (p > 0 && i > 0) idx = i - 1;
+    }
+    const label = slideLabel(idx);
+    const name = displayTitle(sheets[idx]);
+    const next = titleMarkup(label, name);
+    if (titleBtn.dataset.dragTitleIdx !== String(idx)) {
+      titleBtn.dataset.dragTitleIdx = String(idx);
+      titleBtn.classList.remove("enter-from-left", "enter-from-right", "exit-left", "exit-right");
+      titleBtn.innerHTML = next;
+    }
   }
 
   function renderPlate(keepTitle) {
@@ -585,9 +614,10 @@
   }
 
   /**
-   * r6.4–r6.7 settle: centre .shot from canonical URL (r6.5). Side peeks always
+   * r6.4–r6.8 settle: centre .shot from canonical URL (r6.5). Side peeks always
    * painted (r6.6). Called on the same frame the commit anim ends at ±HANDOFF_P
    * (r6.7) — never after a post-anim preload wait that extends the grey-edge pose.
+   * New .shot from innerHTML clears any r6.8 drag translate.
    */
   function settleHandoff(dir, prevIndex, prevSheet) {
     const s = sheets[i];
@@ -1035,11 +1065,14 @@
       const ap = Math.abs(p);
       const midFade = Math.min(1, ap / 0.5);
       titleBtn.style.opacity = String(1 - midFade * 0.62);
+      // r6.8: once incoming plate is visually centre, show its title (no anim).
+      syncTitleForDragProgress(p);
     }
     function resetTitleDragChrome() {
       titleBtn.style.transition = "";
       titleBtn.style.transform = "";
       titleBtn.style.opacity = "";
+      delete titleBtn.dataset.dragTitleIdx;
     }
     // Peeks sit in the side gutters and must allow L/R swipe start (Jy iPad).
     // Keep Prev/Next (.plate-nav) and Loupe/Flip/Replace (.icon-btn / .plate-controls)
@@ -1172,6 +1205,8 @@
       if (goNext) commitTo(i + 1, 1);
       else if (goPrev) commitTo(i - 1, -1);
       else {
+        // Cancel: restore current-sheet title (may have previewed incoming at |p|>0.5).
+        setTitle(0);
         // Cancel: ease the same projected cards back to rest (light settle).
         const remaining = Math.abs(coverflowP);
         const dur = Math.max(260, Math.round(400 * Math.max(0.3, remaining)));
@@ -1197,6 +1232,7 @@
       }
       resetTitleDragChrome();
       if (axis === "x") {
+        setTitle(0);
         animateCoverflowTo(0, 360, () => {
           plate.style.transition = "";
           applyCoverflowProgress(0, false);
