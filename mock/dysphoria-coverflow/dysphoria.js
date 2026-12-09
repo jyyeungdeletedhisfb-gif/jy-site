@@ -257,8 +257,12 @@
     if (!src) return Promise.resolve();
     return new Promise((resolve) => {
       const img = new Image();
-      img.onload = img.onerror = () => resolve();
+      const done = () => resolve();
+      img.onload = done;
+      img.onerror = done;
       img.src = src;
+      if (img.complete && img.naturalWidth) done();
+      else if (img.decode) img.decode().then(done).catch(done);
     });
   }
   function preloadAround(index) {
@@ -266,12 +270,16 @@
       if (n >= 0 && n < sheets.length) preloadSheet(sheets[n]);
     });
   }
-  function setPeek(el, sheet, sheetIndex) {
+  function peekHasPaint(el) {
+    const bg = (el && el.style && el.style.backgroundImage) || "";
+    return bg.indexOf("url(") !== -1 && bg !== "none";
+  }
+  /** Paint a peek face from a sheet. Never blanks. Always writes backgroundImage. */
+  function paintPeek(el, sheet, sheetIndex) {
     if (!el) return;
     if (!sheet) {
       el.classList.add("empty");
-      // r6.4: never clear backgroundImage — shared .peek uses background:#111; blanking
-      // flashes solid grey on settle. empty class already drops opacity.
+      // r6.4/r6.6: never clear backgroundImage — #111 would show as a grey card.
       el.style.width = el.style.height = "120px";
       el.style.aspectRatio = "";
       el.dataset.peekSrc = "";
@@ -285,7 +293,6 @@
       return;
     }
     el.classList.remove("empty");
-    // Native AR box for THIS sheet (r6.3); reuse painted face when src unchanged (r6.4).
     const { w, h } = plateBox(sheet.ar);
     const src = responsiveAsset(sheet.src, w);
     el.style.width = w + "px";
@@ -293,28 +300,33 @@
     el.style.aspectRatio = String((sheet.ar && sheet.ar > 0) ? sheet.ar : (w / h));
     el.style.backgroundSize = "cover";
     el.style.backgroundPosition = "center";
-    if (el.dataset.peekSrc !== src) {
-      el.dataset.peekSrc = src;
-      el.style.backgroundImage = `url("${src}")`;
-    }
+    // Always assign — skipping when dataset matched but paint was missing caused grey sides.
+    el.style.backgroundImage = `url("${src}")`;
+    el.dataset.peekSrc = src;
     el.dataset.sheetIndex = sheetIndex != null ? String(sheetIndex) : "";
     el.style.setProperty("--peek-x", "0px");
     el.style.transition = "";
   }
+  function setPeek(el, sheet, sheetIndex) {
+    paintPeek(el, sheet, sheetIndex);
+  }
 
-  // Jy CoverFlow mock r6–r6.5: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.4 peek reuse; r6.5 centre shot always set from canonical URL (no quote break).
+  // Jy CoverFlow mock r6–r6.6: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.5 centre URL fix; r6.6 side peeks stay painted at lock (await far decode).
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
-  // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
+  // Rest pitch 0.50 (r6.6 — readable painted side band at lock). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
   // with a clear gap; keep the nearer card more opaque / higher z so leftover
   // overlap occludes instead of double-exposing. Far peek fades harder so it
   // does not blend through. Phone plate widthFrac 0.72 kept (r6.2). Native AR (r6.3).
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
-  const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
+  // r6.6: rest neighbour opacity 0.62 (was 0.45). At lock, 0.45 + tuck + dark
+  // photo edges read as blacked-out slivers vs mid-swipe peeks near opacity 1.
+  const COVERFLOW_NEIGHBOUR_OPACITY = 0.62;
   const COVERFLOW_PEEK_TURN_DEG = 22;
-  // Rest neighbour pitch (unchanged from r5 / Motion-like first-neighbour tuck).
-  const COVERFLOW_REST_SPACING_FRAC = 0.62;
+  // r6.6: rest pitch 0.50 (was 0.62). Full-size peeks at 0.62 left only a dark
+  // edge strip at lock (Jy: side blackout); mid-drag still opens to 1.0×.
+  const COVERFLOW_REST_SPACING_FRAC = 0.50;
   // Mid-drag pitch ≈ one plate width — Motion mid-hold clear gap between the two.
   const COVERFLOW_DRAG_SPACING_FRAC = 1.0;
   // Alias kept for any leftover readers; rest value.
@@ -556,12 +568,11 @@
   }
 
   /**
-   * r6.4 settle + r6.5 centre fix: reuse peek faces (no grey flash), but always set
-   * the centre .shot from the canonical sheet URL. r6.4 copied peek
-   * style.backgroundImage (url("…")) into an HTML attribute and the nested
-   * double-quotes truncated the style — centre painted black while peeks stayed.
+   * r6.4–r6.6 settle: centre .shot from canonical URL (r6.5). Side peeks keep paint
+   * at lock (r6.6): await far-neighbour decode before swap; always write peek
+   * backgroundImage (never leave #111 grey card). Do not blank peek faces.
    */
-  function settleHandoff(dir, prevIndex, prevSheet, prevCentreBg) {
+  function settleHandoff(dir, prevIndex, prevSheet) {
     const s = sheets[i];
     const { w, h } = plateBox(s.ar);
     coverflowP = 0;
@@ -592,37 +603,29 @@
     syncLinerInteractive();
     syncLinerFade();
 
-    // Outgoing centre → side peek (reuse previous centre paint — no reload / no blank).
+    // Outgoing centre → side peek. Always paint from canonical sheet URL via
+    // CSSOM (r6.6) — never copy centre style.backgroundImage (that string can
+    // carry nested quotes / stale paint and leave a #111 grey card at lock).
     const outPeek = dir > 0 ? peekLeft : peekRight;
     if (prevSheet) {
-      const box = plateBox(prevSheet.ar);
-      const src = responsiveAsset(prevSheet.src, box.w);
-      outPeek.classList.remove("empty");
-      outPeek.style.width = box.w + "px";
-      outPeek.style.height = box.h + "px";
-      outPeek.style.aspectRatio = String(
-        (prevSheet.ar && prevSheet.ar > 0) ? prevSheet.ar : (box.w / box.h)
-      );
-      outPeek.style.backgroundSize = "cover";
-      outPeek.style.backgroundPosition = "center";
-      if (prevCentreBg && prevCentreBg !== "none" && prevCentreBg.indexOf("url(") !== -1) {
-        outPeek.style.backgroundImage = prevCentreBg;
-      } else if (outPeek.dataset.peekSrc !== src) {
-        outPeek.style.backgroundImage = `url("${src}")`;
-      }
-      outPeek.dataset.peekSrc = src;
-      outPeek.dataset.sheetIndex = String(prevIndex);
-      outPeek.style.transition = "";
+      paintPeek(outPeek, prevSheet, prevIndex);
     } else {
-      setPeek(outPeek, null);
+      paintPeek(outPeek, null);
     }
 
-    // Far peek beyond the new centre — may be a new sheet; src skip if unchanged.
+    // Far peek beyond the new centre. Caller pre-decodes this sheet before settle
+    // so assigning here must not flash #111 grey (r6.6).
     const farIndex = dir > 0 ? i + 1 : i - 1;
     const farPeek = dir > 0 ? peekRight : peekLeft;
     const farSheet =
       farIndex >= 0 && farIndex < sheets.length ? sheets[farIndex] : null;
-    setPeek(farPeek, farSheet, farSheet ? farIndex : null);
+    paintPeek(farPeek, farSheet, farSheet ? farIndex : null);
+
+    // Safety: both peeks must have paint at rest (Jy: sides went grey/black on lock).
+    if (i > 0 && !peekHasPaint(peekLeft)) paintPeek(peekLeft, sheets[i - 1], i - 1);
+    if (i < sheets.length - 1 && !peekHasPaint(peekRight)) {
+      paintPeek(peekRight, sheets[i + 1], i + 1);
+    }
 
     setPeekCoverflow(0, false);
     preloadAround(i);
@@ -682,14 +685,21 @@
     }
     const prevIndex = i;
     const prevSheet = sheets[i];
-    const prevCentreBg =
-      (plate.querySelector && plate.querySelector(".shot")?.style.backgroundImage) || "";
     const remaining = Math.abs(targetP - coverflowP);
     const dur = Math.max(280, Math.round(480 * Math.max(0.35, remaining)));
+    const farIndex = next + (dir > 0 ? 1 : -1);
+    const farSheet =
+      farIndex >= 0 && farIndex < sheets.length ? sheets[farIndex] : null;
     animateCoverflowTo(targetP, dur, () => {
-      i = next;
-      settleHandoff(dir, prevIndex, prevSheet, prevCentreBg);
-      endAnimate();
+      // r6.6: wait for far neighbour decode BEFORE swapping the side face,
+      // otherwise lock shows a solid #111 grey peek while the new src loads.
+      const finish = () => {
+        i = next;
+        settleHandoff(dir, prevIndex, prevSheet);
+        endAnimate();
+      };
+      if (farSheet) preloadSheet(farSheet).then(finish);
+      else finish();
     });
   }
 
