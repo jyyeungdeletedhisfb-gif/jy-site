@@ -302,8 +302,8 @@
     el.style.transition = "";
   }
 
-  // Jy CoverFlow mock r6–r6.4: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.4 settle reuses peek faces (no grey flash / remount on lock).
+  // Jy CoverFlow mock r6–r6.5: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.4 peek reuse; r6.5 centre shot always set from canonical URL (no quote break).
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing stays 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
@@ -556,42 +556,43 @@
   }
 
   /**
-   * r6.4 settle: after handoff animation (p at ±1), reuse already-painted faces.
-   * Do not blank peek backgroundImage / remount peeks — that caused the grey flash.
-   * Only the far neighbour may get a new src (pre-decoded when possible).
+   * r6.4 settle + r6.5 centre fix: reuse peek faces (no grey flash), but always set
+   * the centre .shot from the canonical sheet URL. r6.4 copied peek
+   * style.backgroundImage (url("…")) into an HTML attribute and the nested
+   * double-quotes truncated the style — centre painted black while peeks stayed.
    */
   function settleHandoff(dir, prevIndex, prevSheet, prevCentreBg) {
     const s = sheets[i];
     const { w, h } = plateBox(s.ar);
     coverflowP = 0;
-
-    const incomingPeek = dir > 0 ? peekRight : peekLeft;
-    const incomingBg =
-      (incomingPeek && incomingPeek.style.backgroundImage) ||
-      `url("${currentSrc()}")`;
+    const centreUrl = currentSrc();
 
     plate.style.width = w + "px";
     plate.style.height = h + "px";
     plate.style.aspectRatio = String((s.ar && s.ar > 0) ? s.ar : (w / h));
     plate.style.transform = "";
-    plate.style.opacity = "";
-    plate.style.filter = "";
+    plate.style.opacity = "1";
+    plate.style.filter = "none";
     plate.style.transition = "";
     const wrap = plateWrapEl();
     if (wrap) wrap.style.zIndex = "";
     plate.className = "plate";
-    // Seed centre shot from the incoming peek face (already decoded on screen).
+    // Single-quoted url inside the attribute (same as renderPlate) — never paste
+    // a computed backgroundImage string (nested quotes break the attribute).
     plate.innerHTML =
       `<div class="plate-card">` +
-      `<div class="shot-wrap"><div class="shot" style="background-image:${incomingBg}" role="img" aria-label="${displayTitle(s)}"></div></div>` +
+      `<div class="shot-wrap"><div class="shot" style="background-image:url('${centreUrl}')" role="img" aria-label="${displayTitle(s)}"></div></div>` +
       linerMarkup(s, i) +
       `</div>`;
+    const shot = plate.querySelector(".shot");
+    // Belt-and-suspenders: set via CSSOM so a future quote slip cannot blank centre.
+    if (shot) shot.style.backgroundImage = `url("${centreUrl}")`;
     const linerScroll = plate.querySelector(".liner-scroll");
     if (linerScroll) linerScroll.addEventListener("scroll", syncLinerFade, { passive: true });
     syncLinerInteractive();
     syncLinerFade();
 
-    // Outgoing centre → side peek (reuse previous centre paint — no reload).
+    // Outgoing centre → side peek (reuse previous centre paint — no reload / no blank).
     const outPeek = dir > 0 ? peekLeft : peekRight;
     if (prevSheet) {
       const box = plateBox(prevSheet.ar);
@@ -604,8 +605,9 @@
       );
       outPeek.style.backgroundSize = "cover";
       outPeek.style.backgroundPosition = "center";
-      if (prevCentreBg) outPeek.style.backgroundImage = prevCentreBg;
-      else if (outPeek.dataset.peekSrc !== src) {
+      if (prevCentreBg && prevCentreBg !== "none" && prevCentreBg.indexOf("url(") !== -1) {
+        outPeek.style.backgroundImage = prevCentreBg;
+      } else if (outPeek.dataset.peekSrc !== src) {
         outPeek.style.backgroundImage = `url("${src}")`;
       }
       outPeek.dataset.peekSrc = src;
@@ -624,6 +626,10 @@
 
     setPeekCoverflow(0, false);
     preloadAround(i);
+
+    // Ensure centre is opaque at rest (drag left opacity/filter on the plate element).
+    plate.style.opacity = "1";
+    plate.style.filter = "none";
 
     tracklist.querySelectorAll("button").forEach((b) =>
       b.classList.toggle("active", +b.dataset.i === i)
