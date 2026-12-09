@@ -311,26 +311,28 @@
     paintPeek(el, sheet, sheetIndex);
   }
 
-  // Jy CoverFlow mock r6–r6.6: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.5 centre URL fix; r6.6 side peeks stay painted at lock (await far decode).
+  // Jy CoverFlow mock r6–r6.7: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.5 centre URL fix; r6.6 peek paint; r6.7 early handoff (no lock-moment grey edge).
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
-  // Rest pitch 0.50 (r6.6 — readable painted side band at lock). During drag,
+  // Remy: rest spacing 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
   // with a clear gap; keep the nearer card more opaque / higher z so leftover
   // overlap occludes instead of double-exposing. Far peek fades harder so it
   // does not blend through. Phone plate widthFrac 0.72 kept (r6.2). Native AR (r6.3).
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
-  // r6.6: rest neighbour opacity 0.62 (was 0.45). At lock, 0.45 + tuck + dark
-  // photo edges read as blacked-out slivers vs mid-swipe peeks near opacity 1.
-  const COVERFLOW_NEIGHBOUR_OPACITY = 0.62;
+  // Rest neighbour opacity restored to 0.45 (r6.7 — Dex: do not raise unless Jy asks).
+  const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
   const COVERFLOW_PEEK_TURN_DEG = 22;
-  // r6.6: rest pitch 0.50 (was 0.62). Full-size peeks at 0.62 left only a dark
-  // edge strip at lock (Jy: side blackout); mid-drag still opens to 1.0×.
-  const COVERFLOW_REST_SPACING_FRAC = 0.50;
+  // Rest neighbour pitch restored to 0.62 (r6.7 — Dex: do not tuck further unless Jy asks).
+  const COVERFLOW_REST_SPACING_FRAC = 0.62;
   // Mid-drag pitch ≈ one plate width — Motion mid-hold clear gap between the two.
   const COVERFLOW_DRAG_SPACING_FRAC = 1.0;
   // Alias kept for any leftover readers; rest value.
   const COVERFLOW_PEEK_SPACING_FRAC = COVERFLOW_REST_SPACING_FRAC;
+  // r6.7: commit anim targets ±this, not ±1. At |p|≈1 the outgoing centre's
+  // trailing strip is only the photo's blank backdrop (Dex: flat light-grey on
+  // Pin→Trance). Handoff while the subject is still in the visible side band.
+  const COVERFLOW_HANDOFF_P = 0.70;
   const COVERFLOW_COMMIT_FRAC = 0.38;
   const COVERFLOW_FLICK_V = 0.55;
   let coverflowP = 0;
@@ -442,6 +444,21 @@
     plate.style.opacity = String(coverflowCentreOpacity(p));
     const blur = preferReducedMotion() ? 0 : Math.abs(p) * 2.2;
     plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
+    // r6.7: as the centre exits, bias .shot background toward the trailing edge so
+    // the subject (not the blank backdrop margin) stays in the visible side strip
+    // until settleHandoff remaps roles. p<0 → plate exits left → keep subject on
+    // the right of the plate box; p>0 → exit right → keep subject on the left.
+    const shot = plate.querySelector && plate.querySelector(".shot");
+    if (shot) {
+      const a = Math.abs(p);
+      if (a > 0.12) {
+        const bias = Math.min(1, (a - 0.12) / 0.5); // 0..1
+        const pct = p < 0 ? 50 + bias * 42 : 50 - bias * 42; // toward trailing edge
+        shot.style.backgroundPosition = pct.toFixed(1) + "% center";
+      } else {
+        shot.style.backgroundPosition = "center";
+      }
+    }
     const wrap = plateWrapEl();
     const plateBoost = Math.abs(p) <= 0.5 ? 3 : 0;
     if (wrap) wrap.style.zIndex = String(coverflowZ(p, plateBoost));
@@ -568,9 +585,9 @@
   }
 
   /**
-   * r6.4–r6.6 settle: centre .shot from canonical URL (r6.5). Side peeks keep paint
-   * at lock (r6.6): await far-neighbour decode before swap; always write peek
-   * backgroundImage (never leave #111 grey card). Do not blank peek faces.
+   * r6.4–r6.7 settle: centre .shot from canonical URL (r6.5). Side peeks always
+   * painted (r6.6). Called on the same frame the commit anim ends at ±HANDOFF_P
+   * (r6.7) — never after a post-anim preload wait that extends the grey-edge pose.
    */
   function settleHandoff(dir, prevIndex, prevSheet) {
     const s = sheets[i];
@@ -613,8 +630,8 @@
       paintPeek(outPeek, null);
     }
 
-    // Far peek beyond the new centre. Caller pre-decodes this sheet before settle
-    // so assigning here must not flash #111 grey (r6.6).
+    // Far peek beyond the new centre. Preload started at commitTo begin so paint
+    // here is usually warm; never block settle on a promise (r6.7).
     const farIndex = dir > 0 ? i + 1 : i - 1;
     const farPeek = dir > 0 ? peekRight : peekLeft;
     const farSheet =
@@ -675,7 +692,9 @@
     const far = next + (dir > 0 ? 1 : -1);
     if (far >= 0 && far < sheets.length) preloadSheet(sheets[far]);
 
-    const targetP = dir > 0 ? -1 : 1;
+    // r6.7: handoff at ±HANDOFF_P (not ±1). Full ±1 leaves only the outgoing
+    // plate's blank backdrop edge in the gutter (Dex lock-moment grey).
+    const targetP = dir > 0 ? -COVERFLOW_HANDOFF_P : COVERFLOW_HANDOFF_P;
     if (preferReducedMotion()) {
       i = next;
       coverflowP = 0;
@@ -685,21 +704,24 @@
     }
     const prevIndex = i;
     const prevSheet = sheets[i];
+    // Finger often releases past HANDOFF_P (already in the backdrop-edge pose).
+    // Settle immediately — do not animate further/back while that grey strip shows,
+    // and never await preload after the end pose (r6.6 extended that window).
+    const pastHandoff =
+      Math.abs(coverflowP) >= COVERFLOW_HANDOFF_P - 0.02 &&
+      ((dir > 0 && coverflowP < 0) || (dir < 0 && coverflowP > 0));
+    if (pastHandoff) {
+      i = next;
+      settleHandoff(dir, prevIndex, prevSheet);
+      endAnimate();
+      return;
+    }
     const remaining = Math.abs(targetP - coverflowP);
     const dur = Math.max(280, Math.round(480 * Math.max(0.35, remaining)));
-    const farIndex = next + (dir > 0 ? 1 : -1);
-    const farSheet =
-      farIndex >= 0 && farIndex < sheets.length ? sheets[farIndex] : null;
     animateCoverflowTo(targetP, dur, () => {
-      // r6.6: wait for far neighbour decode BEFORE swapping the side face,
-      // otherwise lock shows a solid #111 grey peek while the new src loads.
-      const finish = () => {
-        i = next;
-        settleHandoff(dir, prevIndex, prevSheet);
-        endAnimate();
-      };
-      if (farSheet) preloadSheet(farSheet).then(finish);
-      else finish();
+      i = next;
+      settleHandoff(dir, prevIndex, prevSheet);
+      endAnimate();
     });
   }
 

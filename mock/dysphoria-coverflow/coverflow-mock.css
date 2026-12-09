@@ -1,7 +1,7 @@
-/* CoverFlow mock r6.6 only — do not edit live css/dysphoria.css.
-   Native AR (r6.3) + widthFrac 0.72 + layout lock. r6.4 peek reuse (no grey flash). r6.5: centre shot uses canonical URL
-   (r6.4 nested-quote handoff blanked the centre plate). Peeks centered; perspective 1200 on
-   peek transform — Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r6.7 only — do not edit live css/dysphoria.css.
+   Native AR (r6.3) + widthFrac 0.72 + layout lock. r6.5 centre URL. r6.6 peek paint.
+   r6.7 early handoff (no lock-moment grey outgoing edge). Rest spacing 0.62 / op 0.45 restored.
+   Peeks centered; perspective 1200 on peek transform — Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
