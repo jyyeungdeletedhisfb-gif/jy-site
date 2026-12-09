@@ -278,21 +278,32 @@
   function paintPeek(el, sheet, sheetIndex) {
     if (!el) return;
     if (!sheet) {
+      // r6.10: end peek has no neighbour — hide completely (Jy: shadow slide on
+      // first/last). Earlier kept leftover backgroundImage at .empty opacity 0.08
+      // over #111, which read as a dark ghost card.
       el.classList.add("empty");
-      // r6.4/r6.6: never clear backgroundImage — #111 would show as a grey card.
+      el.style.backgroundImage = "none";
+      el.style.backgroundColor = "transparent";
       el.style.width = el.style.height = "120px";
       el.style.aspectRatio = "";
       el.dataset.peekSrc = "";
       el.dataset.sheetIndex = "";
       el.style.setProperty("--peek-x", "0px");
       el.style.setProperty("--peek-scale", String(COVERFLOW_NEIGHBOUR_SCALE));
-      el.style.setProperty("--peek-op", String(COVERFLOW_NEIGHBOUR_OPACITY));
+      el.style.setProperty("--peek-op", "0");
       el.style.setProperty("--peek-ry", "0deg");
+      el.style.opacity = "0";
+      el.style.visibility = "hidden";
+      el.style.pointerEvents = "none";
       el.style.zIndex = "";
       el.style.transition = "";
       return;
     }
     el.classList.remove("empty");
+    el.style.visibility = "";
+    el.style.pointerEvents = "";
+    el.style.opacity = "";
+    el.style.backgroundColor = "";
     const { w, h } = plateBox(sheet.ar);
     const src = responsiveAsset(sheet.src, w);
     el.style.width = w + "px";
@@ -311,8 +322,8 @@
     paintPeek(el, sheet, sheetIndex);
   }
 
-  // Jy CoverFlow mock r6–r6.9: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.5 centre URL; r6.6 peek paint; r6.7 handoff; r6.9 held-far gutter + title.
+  // Jy CoverFlow mock r6–r6.10: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.5–r6.9 kept; r6.10 hide empty end peeks + no mid-drag shot #000 rim.
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
@@ -395,6 +406,18 @@
       ? "transform 0.42s var(--ease), opacity 0.38s var(--ease)"
       : "none";
     el.style.transition = t;
+    // r6.10: empty end peeks stay fully hidden (no shadow slide).
+    if (el.classList.contains("empty")) {
+      el.style.setProperty("--peek-x", (px || 0) + "px");
+      el.style.setProperty("--peek-scale", String(scale));
+      el.style.setProperty("--peek-op", "0");
+      el.style.setProperty("--peek-ry", ry.toFixed(2) + "deg");
+      el.style.opacity = "0";
+      el.style.visibility = "hidden";
+      el.style.pointerEvents = "none";
+      if (z != null) el.style.zIndex = String(z);
+      return;
+    }
     el.style.setProperty("--peek-x", (px || 0) + "px");
     el.style.setProperty("--peek-scale", String(scale));
     el.style.setProperty("--peek-op", String(opacity));
@@ -465,17 +488,38 @@
     plate.style.opacity = String(coverflowCentreOpacity(centreP));
     const blur = preferReducedMotion() ? 0 : Math.min(1.35, Math.abs(centreP) * 1.6);
     plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
-    // Subject bias in the trailing strip (bg-position % is a no-op under cover+matched AR).
-    // Sign: -centreP → exit-left shifts shot rightward into the visible trailing edge.
+    // r6.10 subject bias: translating .shot exposes its #000 fill as a black rim on
+    // the leading edge; during slow mid-drag that rim sits on-screen and covers peeks
+    // (Jy). Only shift once |centreP| is high enough that the leading edge is off-screen
+    // (held-far park), and pad the .shot box so the translate never opens #000 inside
+    // the wrap. Mid-drag keeps transform none.
     const shot = plate.querySelector && plate.querySelector(".shot");
     if (shot) {
       shot.style.backgroundPosition = "center";
       const a = Math.abs(centreP);
-      if (a > 0.08) {
-        const st = Math.min(1, (a - 0.08) / 0.62);
+      const padFrac = COVERFLOW_SHOT_SHIFT_FRAC;
+      if (a >= 0.62) {
+        const st = Math.min(1, (a - 0.62) / 0.08);
         const px = -centreP * w * COVERFLOW_SHOT_SHIFT_FRAC * st;
+        const pad = Math.ceil(w * padFrac) + 2;
+        shot.style.position = "absolute";
+        shot.style.top = "0";
+        shot.style.height = "100%";
+        shot.style.width = "calc(100% + " + pad * 2 + "px)";
+        shot.style.left = -pad + "px";
+        shot.style.right = "auto";
+        shot.style.bottom = "auto";
+        shot.style.backgroundColor = "transparent";
         shot.style.transform = "translateX(" + px.toFixed(2) + "px)";
       } else {
+        shot.style.position = "";
+        shot.style.top = "";
+        shot.style.height = "";
+        shot.style.width = "";
+        shot.style.left = "";
+        shot.style.right = "";
+        shot.style.bottom = "";
+        shot.style.backgroundColor = "";
         shot.style.transform = "";
       }
     }

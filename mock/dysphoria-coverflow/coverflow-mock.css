@@ -1,8 +1,7 @@
-/* CoverFlow mock r6.9 only — do not edit live css/dysphoria.css.
-   Native AR (r6.3) + widthFrac 0.72 + layout lock. r6.5 centre URL. r6.6 peek paint.
-   r6.7 early handoff. r6.9: outgoing centre parks at ±HANDOFF while peeks track full p
-   (held-far gutter stays painted Pin subject); title centred during drag; title swaps
-   on settle. Rest spacing 0.62 / op 0.45 unchanged. Flip keeps .plate-wrap 1000px. */
+/* CoverFlow mock r6.10 only — do not edit live css/dysphoria.css.
+   r6.9 held-far park kept. r6.10: empty end peeks fully hidden (no shadow slide);
+   mid-drag shot shift suppressed so #000 rim does not cover side peeks.
+   Rest spacing 0.62 / op 0.45 unchanged. Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
@@ -25,8 +24,13 @@
   transform: translate(-50%, -50%) translateX(var(--peek-x, 0px)) perspective(1200px)
     rotateY(var(--peek-ry, 0deg)) scale(var(--peek-scale, 0.82));
 }
+/* r6.10: no ghost card on first/last — hide empty peeks entirely */
 .peek.empty {
-  opacity: 0.08;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  background-image: none !important;
+  background-color: transparent !important;
 }
 .plate {
   transform-origin: center center;
@@ -38,6 +42,10 @@
   background-position: center;
   will-change: transform;
 }
+.plate .shot-wrap {
+  overflow: hidden;
+}
+
 @media (max-width: 800px) {
   .sheets {
     padding-left: 8px;
