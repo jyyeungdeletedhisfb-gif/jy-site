@@ -1,8 +1,8 @@
-/* CoverFlow mock r6.8 only — do not edit live css/dysphoria.css.
+/* CoverFlow mock r6.9 only — do not edit live css/dysphoria.css.
    Native AR (r6.3) + widthFrac 0.72 + layout lock. r6.5 centre URL. r6.6 peek paint.
-   r6.7 early handoff. r6.8 held-drag .shot translateX (bg-position % was no-op under cover).
-   Rest spacing 0.62 / op 0.45 unchanged. Peeks centered; perspective 1200 on peek —
-   Flip keeps .plate-wrap 1000px. */
+   r6.7 early handoff. r6.9: outgoing centre parks at ±HANDOFF while peeks track full p
+   (held-far gutter stays painted Pin subject); title centred during drag; title swaps
+   on settle. Rest spacing 0.62 / op 0.45 unchanged. Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
   opacity: var(--peek-op, 0.45);
@@ -10,7 +10,6 @@
   left: 50% !important;
   right: auto !important;
   transform-origin: center center;
-  /* Avoid shared shorthand wiping: keep color only; image is inline. */
   background-color: #111;
   background-size: cover;
   background-position: center;
@@ -37,10 +36,8 @@
 .plate .shot {
   background-size: cover;
   background-position: center;
-  /* r6.8: translateX shifts subject into trailing strip; wrap clips */
   will-change: transform;
 }
-
 @media (max-width: 800px) {
   .sheets {
     padding-left: 8px;
