@@ -1,6 +1,8 @@
-/* CoverFlow mock r6.10 only — do not edit live css/dysphoria.css.
-   r6.9 held-far park kept. r6.10: empty end peeks fully hidden (no shadow slide);
-   mid-drag shot shift suppressed so #000 rim does not cover side peeks.
+/* CoverFlow mock r6.11 only — do not edit live css/dysphoria.css.
+   r6.9 held-far park + r6.10 end-peek hide kept. r6.11: side peeks stay one
+   size/crop while moving (scale frozen; parked at rest slots; gutter clip so
+   centre motion cannot reveal more of a side card); no mid-drag plate blur or
+   CoverFlow rotateY; shot bias via background-position only.
    Rest spacing 0.62 / op 0.45 unchanged. Flip keeps .plate-wrap 1000px. */
 .peek {
   filter: none;
@@ -14,6 +16,9 @@
   background-position: center;
   background-repeat: no-repeat;
   box-sizing: border-box;
+  overflow: hidden;
+  transform-style: flat;
+  -webkit-transform-style: flat;
 }
 .peek:hover {
   opacity: var(--peek-op, 0.45);
@@ -21,8 +26,20 @@
 }
 .peek.left,
 .peek.right {
-  transform: translate(-50%, -50%) translateX(var(--peek-x, 0px)) perspective(1200px)
-    rotateY(var(--peek-ry, 0deg)) scale(var(--peek-scale, 0.82));
+  /* r6.11: translate + scale only (no perspective/rotateY) */
+  transform: translate(-50%, -50%) translateX(var(--peek-x, 0px))
+    scale(var(--peek-scale, 0.82));
+}
+/* r6.11: keep the rest-visible gutter band only. Left peek shows its left ~65%
+   (the strip beside the opaque centre); right peek mirrors. Stops centre travel
+   from uncovering more crop (coat → full face) mid-drag. */
+.peek.left {
+  clip-path: inset(0 35% 0 0);
+  -webkit-clip-path: inset(0 35% 0 0);
+}
+.peek.right {
+  clip-path: inset(0 0 0 35%);
+  -webkit-clip-path: inset(0 0 0 35%);
 }
 /* r6.10: no ghost card on first/last — hide empty peeks entirely */
 .peek.empty {
@@ -31,16 +48,19 @@
   pointer-events: none !important;
   background-image: none !important;
   background-color: transparent !important;
+  clip-path: none !important;
+  -webkit-clip-path: none !important;
 }
 .plate {
   transform-origin: center center;
   will-change: transform, opacity;
   box-sizing: border-box;
+  filter: none !important;
 }
 .plate .shot {
   background-size: cover;
   background-position: center;
-  will-change: transform;
+  will-change: auto;
 }
 .plate .shot-wrap {
   overflow: hidden;

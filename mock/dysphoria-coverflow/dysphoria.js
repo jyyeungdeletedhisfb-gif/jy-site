@@ -94,7 +94,7 @@
   // Depth comes from the existing .plate-wrap perspective: 1000px (left as is; Flip uses it).
   // Sign: rotateY = +p, so the edge facing centre comes forward. No scale / z / fade.
   // prefers-reduced-motion: no turn (existing snap unchanged).
-  const COVERFLOW_TURN_DEG = 22;
+  const COVERFLOW_TURN_DEG = 0; // r6.11: match peek turn (no mid-drag pitch tear)
   function coverflowTurn(p) {
     if (preferReducedMotion()) return "";
     const deg = Math.max(-1, Math.min(1, p)) * COVERFLOW_TURN_DEG;
@@ -322,18 +322,23 @@
     paintPeek(el, sheet, sheetIndex);
   }
 
-  // Jy CoverFlow mock r6–r6.10: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
-  // r6.5–r6.9 kept; r6.10 hide empty end peeks + no mid-drag shot #000 rim.
+  // Jy CoverFlow mock r6–r6.11: mid-drag pitch; layout lock; widthFrac 0.72; native AR;
+  // r6.5–r6.10 kept; r6.11 side images stay one size/one piece while moving.
   // https://motion.dev/ui/components/coverflow — keeps r5 growing handoff.
   // Remy: rest spacing 0.62 (peeks tuck behind opaque centre). During drag,
   // pitch opens toward ~1.0× plate width so mid-hold cards sit a full card apart
   // with a clear gap; keep the nearer card more opaque / higher z so leftover
   // overlap occludes instead of double-exposing. Far peek fades harder so it
   // does not blend through. Phone plate widthFrac 0.72 kept (r6.2). Native AR (r6.3).
+  // r6.11 (Jy on r6.10): side peeks keep neighbour scale (no mid-drag resize);
+  // no plate blur during CoverFlow (flatten/tear); shot subject bias via
+  // background-position only (no padded box / cover re-crop).
   const COVERFLOW_NEIGHBOUR_SCALE = 0.82;
   // Rest neighbour opacity restored to 0.45 (r6.7 — Dex: do not raise unless Jy asks).
   const COVERFLOW_NEIGHBOUR_OPACITY = 0.45;
-  const COVERFLOW_PEEK_TURN_DEG = 22;
+  // r6.11: no CoverFlow rotateY — side/outgoing plates stayed one piece without it
+  // in translate-only probes; residual thin floor seam tracked the pitch.
+  const COVERFLOW_PEEK_TURN_DEG = 0;
   // Rest neighbour pitch restored to 0.62 (r6.7 — Dex: do not tuck further unless Jy asks).
   const COVERFLOW_REST_SPACING_FRAC = 0.62;
   // Mid-drag pitch ≈ one plate width — Motion mid-hold clear gap between the two.
@@ -349,8 +354,8 @@
   // as a readable painted strip (~50–120px), not a ~28px dark sliver with a
   // black gap before the incoming card. Rest spacing/opacity constants unchanged.
   const COVERFLOW_EXIT_P_CAP = COVERFLOW_HANDOFF_P;
-  // Soft scale floor for the exiting centre (neighbour peeks still use 0.82).
-  const COVERFLOW_EXIT_SCALE_FLOOR = 0.90;
+  // r6.11: exiting centre parks at the same scale as side peeks (no mid-size).
+  const COVERFLOW_EXIT_SCALE_FLOOR = COVERFLOW_NEIGHBOUR_SCALE;
   // Shot subject bias inside the (now wider) trailing strip.
   const COVERFLOW_SHOT_SHIFT_FRAC = 0.36;
   const COVERFLOW_COMMIT_FRAC = 0.38;
@@ -372,7 +377,9 @@
   }
   function coverflowPeekFromOffset(offset) {
     const a = Math.min(Math.abs(offset), 1);
-    const scale = 1 - a * (1 - COVERFLOW_NEIGHBOUR_SCALE);
+    // r6.11: peeks stay at neighbour scale while moving (Jy: no sudden enlarge /
+    // resize / bounce of side images). Centre plate still scales via its own path.
+    const scale = COVERFLOW_NEIGHBOUR_SCALE;
     let opacity = 1 - a * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
     // Third / far peek: fade past the neighbour floor so it does not blend through.
     const aa = Math.abs(offset);
@@ -427,23 +434,30 @@
   function setPeekCoverflow(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
-    const spacing = w * coverflowSpacingFrac(p);
-    const leftOff = -1 + p;
-    const rightOff = 1 + p;
+    // r6.11: peeks stay parked at rest neighbour slots. Travelling them toward
+    // centre (old leftOff=-1+p) plus centre occlusion made the visible side crop
+    // jump (coat → full face on landscape Unquenchable). Stable gutter size/crop
+    // while the finger moves; handoff still promotes the neighbour to the plate.
+    const spacing = w * COVERFLOW_REST_SPACING_FRAC;
+    const leftOff = -1;
+    const rightOff = 1;
     const left = coverflowPeekFromOffset(leftOff);
     const right = coverflowPeekFromOffset(rightOff);
-    // Occlusion: nearer card wins; on a mid-hold tie, outgoing centre (plate) wins
-    // until past halfway, then incoming peek takes the boost.
+    // Brighten the neighbour in the swipe direction so the parked peek reads as
+    // the destination, without resizing or sliding it. Hide the far-side peek
+    // while moving — a taller portrait peek beside a shorter landscape centre
+    // otherwise sticks out above/below and reads as a torn split.
     const ap = Math.abs(p);
-    const leftBoost =
-      Math.abs(leftOff) + 1e-6 < ap ? 3 : Math.abs(leftOff) <= ap + 1e-6 && p > 0.5 ? 3 : 0;
-    const rightBoost =
-      Math.abs(rightOff) + 1e-6 < ap ? 3 : Math.abs(rightOff) <= ap + 1e-6 && p < -0.5 ? 3 : 0;
+    const lift = ap * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
+    const leftOp = p < -0.05 ? 0 : Math.min(1, left.opacity + (p > 0 ? lift : 0));
+    const rightOp = p > 0.05 ? 0 : Math.min(1, right.opacity + (p < 0 ? lift : 0));
+    const leftBoost = p > 0.15 ? 3 : 0;
+    const rightBoost = p < -0.15 ? 3 : 0;
     applyPeekCoverflow(
       peekLeft,
       coverflowXFromOffset(leftOff, spacing),
       left.scale,
-      left.opacity,
+      leftOp,
       left.ry,
       withTransition,
       coverflowZ(leftOff, leftBoost)
@@ -452,7 +466,7 @@
       peekRight,
       coverflowXFromOffset(rightOff, spacing),
       right.scale,
-      right.opacity,
+      rightOp,
       right.ry,
       withTransition,
       coverflowZ(rightOff, rightBoost)
@@ -475,53 +489,41 @@
     // r6.9: outgoing centre parks at ±EXIT_P_CAP so the trailing edge stays a
     // painted gutter strip; incoming peek (full p) stays on top when they overlap.
     const centreP = coverflowCentreDriveP(p);
-    const centre = coverflowPeekFromOffset(centreP);
-    const scale = Math.max(COVERFLOW_EXIT_SCALE_FLOOR, centre.scale);
+    const aCentre = Math.min(Math.abs(centreP), 1);
+    // r6.11: outgoing centre keeps scale 1 (no shrink/bounce). Peeks are parked
+    // at neighbour scale; handoff swaps the plate. No CoverFlow rotateY.
+    const scale = 1;
     const x = coverflowXFromOffset(centreP, spacing);
     const t = withTransition
-      ? "transform 0.42s var(--ease), opacity 0.38s var(--ease), filter 0.38s var(--ease)"
+      ? "transform 0.42s var(--ease), opacity 0.38s var(--ease)"
       : "none";
     plate.style.transition = t;
-    const turn = preferReducedMotion() ? "" : ` rotateY(${centre.ry.toFixed(2)}deg)`;
-    plate.style.transform = `translateX(${x.toFixed(2)}px)${turn} scale(${scale})`;
-    // Opacity from capped centreP (~0.70 at held-far) — readable strip, not 0.45 black.
-    plate.style.opacity = String(coverflowCentreOpacity(centreP));
-    const blur = preferReducedMotion() ? 0 : Math.min(1.35, Math.abs(centreP) * 1.6);
-    plate.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : "none";
-    // r6.10 subject bias: translating .shot exposes its #000 fill as a black rim on
-    // the leading edge; during slow mid-drag that rim sits on-screen and covers peeks
-    // (Jy). Only shift once |centreP| is high enough that the leading edge is off-screen
-    // (held-far park), and pad the .shot box so the translate never opens #000 inside
-    // the wrap. Mid-drag keeps transform none.
+    plate.style.transform = `translateX(${x.toFixed(2)}px) scale(${scale})`;
+    // r6.11: keep centre fully opaque while moving. Fading it (old coverflowCentreOpacity)
+    // let the parked side peek show through the plate and read as a horizontal tear /
+    // ghost split on Placebo. Handoff still swaps the plate at full opacity.
+    plate.style.opacity = "1";
+    // r6.11: no mid-drag blur. filter on .plate forces preserve-3d flat and, with
+    // the high-contrast Placebo floor edge, reads as a horizontal tear / split.
+    plate.style.filter = "none";
+    // r6.11: no shot subject bias at all. r6.10 padded-box translate caused the
+    // severe Placebo mid-card tear (cover re-crop). background-position shift
+    // still tore the far-right sliver at held-far. Keep .shot at 100%×100% cover
+    // center for the whole drag; leading-edge #000 rim stays gone because we
+    // never translate the shot element.
     const shot = plate.querySelector && plate.querySelector(".shot");
     if (shot) {
+      shot.style.position = "";
+      shot.style.top = "";
+      shot.style.height = "";
+      shot.style.width = "";
+      shot.style.left = "";
+      shot.style.right = "";
+      shot.style.bottom = "";
+      shot.style.backgroundColor = "";
+      shot.style.transform = "";
+      shot.style.backgroundSize = "cover";
       shot.style.backgroundPosition = "center";
-      const a = Math.abs(centreP);
-      const padFrac = COVERFLOW_SHOT_SHIFT_FRAC;
-      if (a >= 0.62) {
-        const st = Math.min(1, (a - 0.62) / 0.08);
-        const px = -centreP * w * COVERFLOW_SHOT_SHIFT_FRAC * st;
-        const pad = Math.ceil(w * padFrac) + 2;
-        shot.style.position = "absolute";
-        shot.style.top = "0";
-        shot.style.height = "100%";
-        shot.style.width = "calc(100% + " + pad * 2 + "px)";
-        shot.style.left = -pad + "px";
-        shot.style.right = "auto";
-        shot.style.bottom = "auto";
-        shot.style.backgroundColor = "transparent";
-        shot.style.transform = "translateX(" + px.toFixed(2) + "px)";
-      } else {
-        shot.style.position = "";
-        shot.style.top = "";
-        shot.style.height = "";
-        shot.style.width = "";
-        shot.style.left = "";
-        shot.style.right = "";
-        shot.style.bottom = "";
-        shot.style.backgroundColor = "";
-        shot.style.transform = "";
-      }
     }
     const wrap = plateWrapEl();
     // Past halfway, incoming peek keeps the z boost; plate does not — incoming on top.
