@@ -34,6 +34,17 @@ Saved 6 December 2026 (Hong Kong time). Jy wants this as the main reference for 
 
 **Reduced motion:** skip the pile-and-scatter. Land already in the settled field, or on a still of the work, with no travel and no flip.
 
+### Lost memories
+https://www.lostmemories.space/
+
+Saved 14 December 2026 (Hong Kong time), from Remy's weekly digest. Jy wants this saved as a Front reference, and wants something similar for Front. Gregor Collienne stays the main reference for how the gallery looks upon entering.
+
+**What to take:** photographs treated as found objects. Uneven sizes, worn edges, and a true scale, so the prints feel like things you could pick up. Captions that give a fact the picture cannot say, the pixel dimensions, instead of a title or a story. A wordmark that stays fixed in the middle while the field moves around it. Optional object gestures named on the about page: flip a photo to look for writing on the back, or light up a slide to see the film. This sits beside Gregor, not in place of him. Gregor is the entrance. Lost memories is how the prints behave once you are among them: objects, not a feed, and captions that do not narrate.
+
+**What not to copy:** the found photographs, the site name, or a 1:1 clone of the pan field and its scale, list, type and location controls. Do not replace Gregor's entrance with this. Front should stay image-led with just a few lines, only very loosely resemble smartphone interaction, and not use Clarendon (Dysphoria-only). Do not implement this on the live site until Jy asks.
+
+**Reduced motion:** if the field glides as it moves, that glide should become a jump, and a flip should cut to the back instead of turning. The photographs should be fully visible either way.
+
 ---
 
 ## Looking sources
