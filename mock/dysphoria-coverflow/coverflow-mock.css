@@ -30,17 +30,6 @@
   transform: translate(-50%, -50%) translateX(var(--peek-x, 0px))
     scale(var(--peek-scale, 0.82));
 }
-/* r6.11: keep the rest-visible gutter band only. Left peek shows its left ~65%
-   (the strip beside the opaque centre); right peek mirrors. Stops centre travel
-   from uncovering more crop (coat → full face) mid-drag. */
-.peek.left {
-  clip-path: inset(0 35% 0 0);
-  -webkit-clip-path: inset(0 35% 0 0);
-}
-.peek.right {
-  clip-path: inset(0 0 0 35%);
-  -webkit-clip-path: inset(0 0 0 35%);
-}
 /* r6.10: no ghost card on first/last — hide empty peeks entirely */
 .peek.empty {
   opacity: 0 !important;
@@ -48,8 +37,6 @@
   pointer-events: none !important;
   background-image: none !important;
   background-color: transparent !important;
-  clip-path: none !important;
-  -webkit-clip-path: none !important;
 }
 .plate {
   transform-origin: center center;
@@ -75,4 +62,22 @@
   .frame-wrap {
     overflow: hidden;
   }
+}
+
+/* r6.12: moving window crops each side plate with overflow hidden, not clip-path.
+   Window stays the rest band width and stays beside the centre, and travels with it. */
+.peek-window {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+.peek-window .peek {
+  pointer-events: auto;
+  left: var(--peek-left, 50%) !important;
+}
+.peek-window.is-empty {
+  visibility: hidden;
 }

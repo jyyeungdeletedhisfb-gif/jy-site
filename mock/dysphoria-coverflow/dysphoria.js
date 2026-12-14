@@ -348,7 +348,10 @@
   // r6.7: commit anim targets ±this, not ±1. At |p|≈1 the outgoing centre's
   // trailing strip is only the photo's blank backdrop (Dex: flat light-grey on
   // Pin→Trance). Handoff while the subject is still in the visible side band.
-  const COVERFLOW_HANDOFF_P = 0.70;
+  // r6.12: hand off only once the incoming plate has arrived at centre (p=±1).
+  // At 0.70 the incoming side was still short of centre and at neighbour scale,
+  // so the swap grew it into the centre in one frame (sudden enlarge).
+  const COVERFLOW_HANDOFF_P = 1;
   // r6.9: finger p may reach ±1 (incoming peek fully centre), but the outgoing
   // centre plate parks at ±HANDOFF_P so its trailing edge stays in the gutter
   // as a readable painted strip (~50–120px), not a ~28px dark sliver with a
@@ -380,7 +383,8 @@
     // r6.11: peeks stay at neighbour scale while moving (Jy: no sudden enlarge /
     // resize / bounce of side images). Centre plate still scales via its own path.
     const scale = COVERFLOW_NEIGHBOUR_SCALE;
-    let opacity = 1 - a * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
+    // r6.11c: side peeks keep rest opacity while moving (no brighten/pop).
+    let opacity = COVERFLOW_NEIGHBOUR_OPACITY;
     // Third / far peek: fade past the neighbour floor so it does not blend through.
     const aa = Math.abs(offset);
     if (aa > 1) {
@@ -430,34 +434,159 @@
     el.style.setProperty("--peek-op", String(opacity));
     el.style.setProperty("--peek-ry", ry.toFixed(2) + "deg");
     if (z != null) el.style.zIndex = String(z);
+    placePeekWindow(el);
   }
+
+  function peekWindowOf(el) {
+    return el && el.parentElement && el.parentElement.classList.contains("peek-window")
+      ? el.parentElement
+      : null;
+  }
+
+  function ensurePeekWindows() {
+    [peekLeft, peekRight].forEach((el) => {
+      if (!el || peekWindowOf(el)) return;
+      const win = document.createElement("div");
+      win.className = "peek-window " + (el.classList.contains("left") ? "left" : "right");
+      el.parentElement.insertBefore(win, el);
+      win.appendChild(el);
+    });
+  }
+
+  /** Crop the side plate to the rest band with an overflow-hidden window that stays beside the centre. */
+  function placePeekWindow(el) {
+    const win = peekWindowOf(el);
+    if (!win || !plateStage || !plate) return;
+    if (el.classList.contains("empty")) {
+      win.classList.add("is-empty");
+      return;
+    }
+    win.classList.remove("is-empty");
+    const stage = plateStage.getBoundingClientRect();
+    const centre = plate.getBoundingClientRect();
+    if (coverflowRestLeftGutter == null || coverflowRestRightGutter == null) {
+      // Only snapshot gutters while the centre is at rest.
+      if (Math.abs(coverflowP || 0) < 0.001) captureCoverflowRestGutters();
+    }
+    const isLeft = el.classList.contains("left");
+    const band = isLeft ? coverflowRestLeftGutter : coverflowRestRightGutter;
+    if (band == null) return;
+    const winLeft = isLeft ? centre.left - band : centre.right;
+    const leftPx = stage.left + stage.width / 2 - winLeft;
+    win.style.left = (winLeft - stage.left).toFixed(2) + "px";
+    win.style.width = Math.max(0, band).toFixed(2) + "px";
+    el.style.setProperty("--peek-left", leftPx.toFixed(2) + "px");
+  }
+
+  // Rest-visible gutter widths, captured at p=0, in CSS px (stage edge → centre edge).
+  let coverflowRestLeftGutter = null;
+  let coverflowRestRightGutter = null;
+
+  function coverflowStageRect() {
+    const stage = plateStage || document.getElementById("plateStage");
+    return stage ? stage.getBoundingClientRect() : null;
+  }
+
+  function captureCoverflowRestGutters() {
+    const stage = coverflowStageRect();
+    if (!stage || !plate) return;
+    const P = plate.getBoundingClientRect();
+    coverflowRestLeftGutter = Math.max(0, P.left - stage.left);
+    coverflowRestRightGutter = Math.max(0, stage.right - P.right);
+  }
+
+  function clipPeekToScreenBand(el, bandLeft, bandRight) {
+    if (!el || el.classList.contains("empty")) {
+      if (el) {
+        el.style.clipPath = "";
+        el.style.webkitClipPath = "";
+      }
+      return;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1) return;
+    const visL = Math.max(r.left, bandLeft);
+    const visR = Math.min(r.right, bandRight);
+    let insetL = 0;
+    let insetR = 0;
+    if (visR <= visL + 0.5) {
+      insetL = 100;
+      insetR = 0;
+    } else {
+      insetL = ((visL - r.left) / r.width) * 100;
+      insetR = ((r.right - visR) / r.width) * 100;
+    }
+    const clip = `inset(0 ${insetR.toFixed(3)}% 0 ${insetL.toFixed(3)}%)`;
+    el.style.clipPath = clip;
+    el.style.webkitClipPath = clip;
+  }
+
+  function clearSideGutterClips() {
+    coverflowRestLeftGutter = null;
+    coverflowRestRightGutter = null;
+    [peekLeft, peekRight].forEach((el) => {
+      if (!el) return;
+      el.style.clipPath = "";
+      el.style.webkitClipPath = "";
+    });
+  }
+
+  /** Keep each side peek inside the rest gutter beside the moving centre edge. */
+  function clearSideGutterClipStyles() {
+    [peekLeft, peekRight].forEach((el) => {
+      if (!el) return;
+      el.style.clipPath = "";
+      el.style.webkitClipPath = "";
+    });
+  }
+
+  function applySideGutterClips(p) {
+    if (Math.abs(p || 0) < 0.001) {
+      // Drop the visual clip at rest, but keep the rest-gutter snapshot taken
+      // on pointerdown. Clearing it here made the next move re-measure a gutter
+      // after the centre had already shifted, so the side band grew.
+      clearSideGutterClipStyles();
+      return;
+    }
+    // Capture the rest gutter once, before this drag has moved the centre.
+    // Do not recapture from a handoff pose (p≈±0.7), which is off-centre.
+    if (coverflowRestLeftGutter == null) captureCoverflowRestGutters();
+    if (!plate || coverflowRestLeftGutter == null) return;
+    const P = plate.getBoundingClientRect();
+    clipPeekToScreenBand(
+      peekLeft,
+      P.left - coverflowRestLeftGutter,
+      P.left
+    );
+    clipPeekToScreenBand(
+      peekRight,
+      P.right,
+      P.right + coverflowRestRightGutter
+    );
+  }
+
   function setPeekCoverflow(p, withTransition) {
     p = Math.max(-1, Math.min(1, p || 0));
     const w = (plate && plate.offsetWidth) || 300;
-    // r6.11: peeks stay parked at rest neighbour slots. Travelling them toward
-    // centre (old leftOff=-1+p) plus centre occlusion made the visible side crop
-    // jump (coat → full face on landscape Unquenchable). Stable gutter size/crop
-    // while the finger moves; handoff still promotes the neighbour to the plate.
+    // r6.11b: peeks travel with the finger (leftOff=-1+p) so the carousel still
+    // slides, but spacing stays at the rest pitch and peek scale stays 0.82.
+    // Rigid relative offset keeps the visible side crop from jumping.
+    // Do not clip peeks: clip-path inset split Placebo into horizontal bands.
     const spacing = w * COVERFLOW_REST_SPACING_FRAC;
-    const leftOff = -1;
-    const rightOff = 1;
+    const leftOff = -1 + p;
+    const rightOff = 1 + p;
     const left = coverflowPeekFromOffset(leftOff);
     const right = coverflowPeekFromOffset(rightOff);
-    // Brighten the neighbour in the swipe direction so the parked peek reads as
-    // the destination, without resizing or sliding it. Hide the far-side peek
-    // while moving — a taller portrait peek beside a shorter landscape centre
-    // otherwise sticks out above/below and reads as a torn split.
     const ap = Math.abs(p);
-    const lift = ap * (1 - COVERFLOW_NEIGHBOUR_OPACITY);
-    const leftOp = p < -0.05 ? 0 : Math.min(1, left.opacity + (p > 0 ? lift : 0));
-    const rightOp = p > 0.05 ? 0 : Math.min(1, right.opacity + (p < 0 ? lift : 0));
-    const leftBoost = p > 0.15 ? 3 : 0;
-    const rightBoost = p < -0.15 ? 3 : 0;
+    const leftBoost =
+      Math.abs(leftOff) + 1e-6 < ap ? 3 : Math.abs(leftOff) <= ap + 1e-6 && p > 0.5 ? 3 : 0;
+    const rightBoost =
+      Math.abs(rightOff) + 1e-6 < ap ? 3 : Math.abs(rightOff) <= ap + 1e-6 && p < -0.5 ? 3 : 0;
     applyPeekCoverflow(
       peekLeft,
       coverflowXFromOffset(leftOff, spacing),
       left.scale,
-      leftOp,
+      left.opacity,
       left.ry,
       withTransition,
       coverflowZ(leftOff, leftBoost)
@@ -466,7 +595,7 @@
       peekRight,
       coverflowXFromOffset(rightOff, spacing),
       right.scale,
-      rightOp,
+      right.opacity,
       right.ry,
       withTransition,
       coverflowZ(rightOff, rightBoost)
@@ -484,11 +613,10 @@
     p = Math.max(-1, Math.min(1, p || 0));
     coverflowP = p;
     const w = (plate && plate.offsetWidth) || 300;
-    // Peeks / spacing follow the finger all the way to ±1 (incoming reaches centre).
-    const spacing = w * coverflowSpacingFrac(p);
-    // r6.9: outgoing centre parks at ±EXIT_P_CAP so the trailing edge stays a
-    // painted gutter strip; incoming peek (full p) stays on top when they overlap.
-    const centreP = coverflowCentreDriveP(p);
+    // r6.11b: same rest spacing and same finger p for centre and peeks, so the
+    // gap between them stays constant while dragging (no spread, no crop jump).
+    const spacing = w * COVERFLOW_REST_SPACING_FRAC;
+    const centreP = p;
     const aCentre = Math.min(Math.abs(centreP), 1);
     // r6.11: outgoing centre keeps scale 1 (no shrink/bounce). Peeks are parked
     // at neighbour scale; handoff swaps the plate. No CoverFlow rotateY.
@@ -526,10 +654,13 @@
       shot.style.backgroundPosition = "center";
     }
     const wrap = plateWrapEl();
-    // Past halfway, incoming peek keeps the z boost; plate does not — incoming on top.
-    const plateBoost = Math.abs(p) <= 0.5 ? 3 : 0;
-    if (wrap) wrap.style.zIndex = String(coverflowZ(centreP, plateBoost));
+    // r6.11c: centre stays above both side peeks for the whole drag. The old
+    // past-halfway boost put the incoming peek on top, so a side card painted
+    // over the moving centre and its full width/crop popped into view.
+    if (wrap) wrap.style.zIndex = "30";
     setPeekCoverflow(p, withTransition);
+    // TEMP disabled gutter clip
+    // applySideGutterClips(p);
   }
 
   function setPeekHarmony(p, withTransition) { setPeekCoverflow(p, withTransition); }
@@ -600,6 +731,7 @@
     const s = sheets[i];
     const { w, h } = plateBox(s.ar);
     coverflowP = 0;
+    clearSideGutterClips();
     plate.style.width = w + "px";
     plate.style.height = h + "px";
     // Native sheet AR (r6.3) — matches live Dysphoria plateBox ratio for this track.
@@ -660,6 +792,7 @@
     const s = sheets[i];
     const { w, h } = plateBox(s.ar);
     coverflowP = 0;
+    clearSideGutterClips();
     const centreUrl = currentSrc();
 
     plate.style.width = w + "px";
@@ -747,6 +880,9 @@
   function commitTo(next, dir) {
     cancelCoverflowAnim();
     animating = true;
+    if (coverflowRestLeftGutter == null && Math.abs(coverflowP || 0) < 0.02) {
+      captureCoverflowRestGutters();
+    }
     flipped = false;
     usingAlt = false;
     loupe.classList.remove("on");
@@ -788,7 +924,8 @@
       return;
     }
     const remaining = Math.abs(targetP - coverflowP);
-    const dur = Math.max(280, Math.round(480 * Math.max(0.35, remaining)));
+    // r6.12: snap about 400ms, ease-out (animateCoverflowTo). Scale does not change.
+    const dur = Math.max(280, Math.round(400 * Math.max(0.35, remaining)));
     animateCoverflowTo(targetP, dur, () => {
       i = next;
       settleHandoff(dir, prevIndex, prevSheet);
@@ -1151,6 +1288,9 @@
       };
       // Claim before axis lock (Dex C). Class must land in the starting handler.
       if (plateStage) plateStage.classList.add("is-gesture");
+      // Snapshot rest gutters while the centre is still in its rest slot.
+      clearSideGutterClips();
+      captureCoverflowRestGutters();
     }
     function moveDrag(id, x, y, e) {
       if (loupeOn) {
@@ -1639,6 +1779,7 @@
     plateStage = document.getElementById("plateStage");
     peekLeft = document.getElementById("peekLeft");
     peekRight = document.getElementById("peekRight");
+    ensurePeekWindows();
     prevBtn = document.getElementById("prevBtn");
     nextBtn = document.getElementById("nextBtn");
     flipBtn = document.getElementById("flipBtn");
